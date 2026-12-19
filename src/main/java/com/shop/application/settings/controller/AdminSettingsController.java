@@ -1,5 +1,6 @@
 package com.shop.application.settings.controller;
 
+import com.shop.application.settings.service.SeedCleanupService;
 import com.shop.application.settings.service.SettingsService;
 
 import com.shop.common.ApiException;
@@ -46,6 +47,7 @@ import java.util.Set;
 public class AdminSettingsController {
 
     private final SettingsService settingsService;
+    private final SeedCleanupService seedCleanupService;
     private final KhqrService khqrService;
     private final BakongPaymentChecker bakongChecker;
     private final StorageService storage;
@@ -56,7 +58,8 @@ public class AdminSettingsController {
     public record SettingsResponse(
             List<SettingsService.FieldView> fields,
             BakongPaymentChecker.Status bakong,
-            boolean hasStaticKhqrImage) {
+            boolean hasStaticKhqrImage,
+            boolean hasSeedData) {
     }
 
     public record UpdateRequest(Map<String, String> values, List<String> reset) {
@@ -68,7 +71,8 @@ public class AdminSettingsController {
     @Operation(summary = "List all Mode of Operation (MOP) settings and Bakong checker status")
     @GetMapping
     public SettingsResponse get() {
-        return new SettingsResponse(settingsService.view(), bakongChecker.status(), khqrService.hasStaticImage());
+        return new SettingsResponse(settingsService.view(), bakongChecker.status(),
+                khqrService.hasStaticImage(), seedCleanupService.hasSeedData());
     }
 
     @Operation(summary = "Save or reset Mode of Operation (MOP) settings")
@@ -115,6 +119,12 @@ public class AdminSettingsController {
                 .contentType(type)
                 .cacheControl(CacheControl.noStore())
                 .body(bytes);
+    }
+
+    @Operation(summary = "Remove sample seed data (banners, sample products, unused sample categories)")
+    @PostMapping("/seed-data/remove")
+    public SeedCleanupService.Result removeSeedData(@AuthenticationPrincipal AdminPrincipal admin) {
+        return seedCleanupService.removeSeedData(admin.actorLabel());
     }
 
     @Operation(summary = "Send a test Telegram message to configured owner chats and admin channel")

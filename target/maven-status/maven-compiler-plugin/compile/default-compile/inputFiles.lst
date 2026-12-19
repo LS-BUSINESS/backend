@@ -49,6 +49,7 @@
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/settings/dto/SettingsChangedEvent.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/settings/entity/AppSetting.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/settings/repository/AppSettingRepository.java
+/home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/settings/service/SeedCleanupService.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/settings/service/SettingsCrypto.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/settings/service/SettingsService.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/shop/controller/ShopInfoController.java
