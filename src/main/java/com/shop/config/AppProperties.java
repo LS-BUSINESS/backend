@@ -54,6 +54,8 @@ public class AppProperties {
         private String instagram;
         private String telegram;
         private String tiktok;
+        /** Object key (in MinIO) of the custom shop logo uploaded from MOP; null uses default. */
+        private String logoObject;
     }
 
     @Data

@@ -148,19 +148,33 @@ public class SettingsService {
     @Transactional
     public String setStaticKhqrImage(String objectKey, String actor) {
         String previous = props.getKhqr().getStaticImageObject();
+        setObjectKey(SettingField.KHQR_STATIC_IMAGE, objectKey, actor);
+        props.getKhqr().setStaticImageObject(objectKey);
+        events.publishEvent(new SettingsChangedEvent(EnumSet.of(SettingField.KHQR_STATIC_IMAGE)));
+        return previous;
+    }
+
+    /** Stores the object key of the custom shop logo (null = reset to default). Returns the previous key. */
+    @Transactional
+    public String setShopLogo(String objectKey, String actor) {
+        String previous = props.getContact().getLogoObject();
+        setObjectKey(SettingField.SHOP_LOGO, objectKey, actor);
+        props.getContact().setLogoObject(objectKey);
+        events.publishEvent(new SettingsChangedEvent(EnumSet.of(SettingField.SHOP_LOGO)));
+        return previous;
+    }
+
+    private void setObjectKey(SettingField field, String objectKey, String actor) {
         if (objectKey == null) {
-            repository.deleteById(SettingField.KHQR_STATIC_IMAGE.key());
+            repository.deleteById(field.key());
         } else {
-            AppSetting row = repository.findById(SettingField.KHQR_STATIC_IMAGE.key()).orElseGet(AppSetting::new);
-            row.setKey(SettingField.KHQR_STATIC_IMAGE.key());
+            AppSetting row = repository.findById(field.key()).orElseGet(AppSetting::new);
+            row.setKey(field.key());
             row.setValue(objectKey);
             row.setUpdatedAt(clock.instant());
             row.setUpdatedBy(truncate(actor));
             repository.save(row);
         }
-        props.getKhqr().setStaticImageObject(objectKey);
-        events.publishEvent(new SettingsChangedEvent(EnumSet.of(SettingField.KHQR_STATIC_IMAGE)));
-        return previous;
     }
 
     // ------------------------------------------------------------------ helpers

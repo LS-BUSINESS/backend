@@ -19,6 +19,8 @@ public enum SettingField {
             p -> p.getContact().getPhone(), (p, v) -> p.getContact().setPhone(v)),
     CONTACT_ADDRESS("contact.address", Section.CONTACT, Type.TEXT,
             p -> p.getContact().getAddress(), (p, v) -> p.getContact().setAddress(v)),
+    SHOP_LOGO("shop.logo", Section.CONTACT, Type.OBJECT_KEY,
+            p -> p.getContact().getLogoObject(), (p, v) -> p.getContact().setLogoObject(v)),
 
     SOCIAL_FACEBOOK("social.facebook", Section.SOCIAL, Type.URL,
             p -> p.getContact().getFacebook(), (p, v) -> p.getContact().setFacebook(v)),

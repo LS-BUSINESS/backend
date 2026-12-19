@@ -59,6 +59,7 @@ public class AdminSettingsController {
             List<SettingsService.FieldView> fields,
             BakongPaymentChecker.Status bakong,
             boolean hasStaticKhqrImage,
+            boolean hasShopLogo,
             boolean hasSeedData) {
     }
 
@@ -71,8 +72,10 @@ public class AdminSettingsController {
     @Operation(summary = "List all Mode of Operation (MOP) settings and Bakong checker status")
     @GetMapping
     public SettingsResponse get() {
+        String logo = props.getContact().getLogoObject();
+        boolean hasLogo = logo != null && !logo.isBlank();
         return new SettingsResponse(settingsService.view(), bakongChecker.status(),
-                khqrService.hasStaticImage(), seedCleanupService.hasSeedData());
+                khqrService.hasStaticImage(), hasLogo, seedCleanupService.hasSeedData());
     }
 
     @Operation(summary = "Save or reset Mode of Operation (MOP) settings")
@@ -119,6 +122,30 @@ public class AdminSettingsController {
                 .contentType(type)
                 .cacheControl(CacheControl.noStore())
                 .body(bytes);
+    }
+
+    @Operation(summary = "Upload custom shop logo (stored in MinIO)")
+    @PostMapping(value = "/shop-logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public SettingsResponse uploadShopLogo(@RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal AdminPrincipal admin) {
+        UploadService.Image img = UploadService.readImage(file);
+        String key = "branding/logo-" + UploadService.randomName() + "." + img.extension();
+        storage.put(key, img.bytes(), img.contentType());
+        String previous = settingsService.setShopLogo(key, admin.actorLabel());
+        if (previous != null && !previous.isBlank() && !previous.equals(key)) {
+            storage.delete(previous);
+        }
+        return get();
+    }
+
+    @Operation(summary = "Reset custom shop logo back to default")
+    @DeleteMapping("/shop-logo")
+    public SettingsResponse deleteShopLogo(@AuthenticationPrincipal AdminPrincipal admin) {
+        String previous = settingsService.setShopLogo(null, admin.actorLabel());
+        if (previous != null && !previous.isBlank()) {
+            storage.delete(previous);
+        }
+        return get();
     }
 
     @Operation(summary = "Remove sample seed data (banners, sample products, unused sample categories)")
