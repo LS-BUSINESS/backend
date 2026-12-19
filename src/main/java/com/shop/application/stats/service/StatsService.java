@@ -133,7 +133,8 @@ public class StatsService {
     @Transactional(readOnly = true)
     public List<TopProduct> topProducts(LocalDate from, LocalDate to) {
         String sql = """
-                SELECT oi.product_id, oi.product_name, p.image_url,
+                SELECT oi.product_id, oi.product_name,
+                       p.images ->> 0      AS image_url,
                        SUM(oi.qty)         AS qty,
                        SUM(oi.stock_units) AS units,
                        SUM(oi.subtotal)    AS revenue
@@ -142,7 +143,7 @@ public class StatsService {
                 LEFT JOIN products p ON p.id = oi.product_id
                 WHERE o.status IN %s
                   AND o.created_at >= :fromTs AND o.created_at < :toTs
-                GROUP BY oi.product_id, oi.product_name, p.image_url
+                GROUP BY oi.product_id, oi.product_name, p.images ->> 0
                 ORDER BY revenue DESC, units DESC
                 LIMIT 10
                 """.formatted(PAID);
