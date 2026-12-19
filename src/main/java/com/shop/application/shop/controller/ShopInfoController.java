@@ -19,7 +19,7 @@ public class ShopInfoController {
 
     public record ShopInfo(String shopName, String siteUrl, String currency, String phone, String address,
                            String facebook, String instagram, String telegram, String tiktok, String botUsername,
-                           BigDecimal wholesaleMinOrder, int orderTtlMinutes) {
+                           String paymentLink, BigDecimal wholesaleMinOrder, int orderTtlMinutes) {
     }
 
     @GetMapping("/api/shop")
@@ -27,6 +27,7 @@ public class ShopInfoController {
         var c = props.getContact();
         return new ShopInfo(props.getShopName(), props.site(), "USD", c.getPhone(), c.getAddress(),
                 c.getFacebook(), c.getInstagram(), c.getTelegram(), c.getTiktok(), props.getTelegram().username(),
-                props.getOrder().getWholesaleMinOrder(), props.getOrder().getTtlMinutes());
+                props.getKhqr().getPaymentLink(), props.getOrder().getWholesaleMinOrder(),
+                props.getOrder().getTtlMinutes());
     }
 }

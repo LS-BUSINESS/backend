@@ -285,7 +285,11 @@ public class TelegramOrderNotifier implements OrderNotifier {
         List<Map<String, String>> row2 = (!autoCheck && !order.hasProof())
                 ? Keyboard.row(Keyboard.callback("📸 ផ្ញើរូបភាពវិក្កយបត្រ / Upload receipt", "rcp:" + order.getOrderNumber()))
                 : null;
-        return Keyboard.of(row1, row2);
+        String paymentLink = props.getKhqr().getPaymentLink();
+        List<Map<String, String>> row3 = isPublicUrl(paymentLink)
+                ? Keyboard.row(Keyboard.url("💳 បង់ប្រាក់តាមលីង / Pay via Link", paymentLink))
+                : null;
+        return Keyboard.of(row1, row2, row3);
     }
 
     public Map<String, Object> ownerKeyboard(Order order) {

@@ -54,7 +54,9 @@ public enum SettingField {
             (p, v) -> p.getKhqr().setCheckIntervalSeconds(Integer.parseInt(v))),
     /** Set only through the image upload endpoint. */
     KHQR_STATIC_IMAGE("khqr.staticImage", Section.PAYMENT, Type.OBJECT_KEY,
-            p -> p.getKhqr().getStaticImageObject(), (p, v) -> p.getKhqr().setStaticImageObject(v));
+            p -> p.getKhqr().getStaticImageObject(), (p, v) -> p.getKhqr().setStaticImageObject(v)),
+    KHQR_PAYMENT_LINK("khqr.paymentLink", Section.PAYMENT, Type.URL,
+            p -> p.getKhqr().getPaymentLink(), (p, v) -> p.getKhqr().setPaymentLink(v));
 
     public enum Section {
         CONTACT, SOCIAL, TELEGRAM, PAYMENT

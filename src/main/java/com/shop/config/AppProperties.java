@@ -104,6 +104,8 @@ public class AppProperties {
         private String staticImagePath;
         /** Object key (in MinIO) of a static KHQR image uploaded from the MOP page; wins over staticImagePath. */
         private String staticImageObject;
+        /** Optional external bank payment link URL (e.g. ABA PayWay / bank link). */
+        private String paymentLink;
         private String bakongApiUrl = "https://api-bakong.nbc.gov.kh";
         private String bakongApiToken;
         private boolean autoCheck = true;
