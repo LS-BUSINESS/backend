@@ -1,0 +1,177 @@
+package com.shop.application.settings.dto;
+
+import com.shop.common.ApiException;
+import com.shop.config.AppProperties;
+
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+
+/**
+ * Every setting the admin can change on the "Mode of Operation" (MOP) page.
+ * Each one maps onto a field of {@link AppProperties}; a saved value overrides
+ * the .env value at runtime.
+ */
+public enum SettingField {
+
+    CONTACT_PHONE("contact.phone", Section.CONTACT, Type.TEXT,
+            p -> p.getContact().getPhone(), (p, v) -> p.getContact().setPhone(v)),
+    CONTACT_ADDRESS("contact.address", Section.CONTACT, Type.TEXT,
+            p -> p.getContact().getAddress(), (p, v) -> p.getContact().setAddress(v)),
+
+    SOCIAL_FACEBOOK("social.facebook", Section.SOCIAL, Type.URL,
+            p -> p.getContact().getFacebook(), (p, v) -> p.getContact().setFacebook(v)),
+    SOCIAL_INSTAGRAM("social.instagram", Section.SOCIAL, Type.URL,
+            p -> p.getContact().getInstagram(), (p, v) -> p.getContact().setInstagram(v)),
+    SOCIAL_TELEGRAM("social.telegram", Section.SOCIAL, Type.URL,
+            p -> p.getContact().getTelegram(), (p, v) -> p.getContact().setTelegram(v)),
+    SOCIAL_TIKTOK("social.tiktok", Section.SOCIAL, Type.URL,
+            p -> p.getContact().getTiktok(), (p, v) -> p.getContact().setTiktok(v)),
+
+    TELEGRAM_BOT_TOKEN("telegram.botToken", Section.TELEGRAM, Type.BOT_TOKEN,
+            p -> p.getTelegram().getBotToken(), (p, v) -> p.getTelegram().setBotToken(v)),
+    TELEGRAM_BOT_USERNAME("telegram.botUsername", Section.TELEGRAM, Type.USERNAME,
+            p -> p.getTelegram().getBotUsername(), (p, v) -> p.getTelegram().setBotUsername(v)),
+    TELEGRAM_OWNER_CHAT_IDS("telegram.ownerChatIds", Section.TELEGRAM, Type.CHAT_IDS,
+            p -> p.getTelegram().getOwnerChatIds(), (p, v) -> p.getTelegram().setOwnerChatIds(v)),
+    TELEGRAM_ADMIN_CHANNEL_ID("telegram.adminChannelId", Section.TELEGRAM, Type.CHAT_ID,
+            p -> p.getTelegram().getAdminChannelId(), (p, v) -> p.getTelegram().setAdminChannelId(v)),
+
+    BAKONG_ACCOUNT_ID("bakong.accountId", Section.PAYMENT, Type.BAKONG_ACCOUNT,
+            p -> p.getKhqr().getBakongAccountId(), (p, v) -> p.getKhqr().setBakongAccountId(v)),
+    BAKONG_MERCHANT_NAME("bakong.merchantName", Section.PAYMENT, Type.TEXT,
+            p -> p.getKhqr().getMerchantName(), (p, v) -> p.getKhqr().setMerchantName(v)),
+    BAKONG_MERCHANT_CITY("bakong.merchantCity", Section.PAYMENT, Type.TEXT,
+            p -> p.getKhqr().getMerchantCity(), (p, v) -> p.getKhqr().setMerchantCity(v)),
+    BAKONG_API_TOKEN("bakong.apiToken", Section.PAYMENT, Type.API_TOKEN,
+            p -> p.getKhqr().getBakongApiToken(), (p, v) -> p.getKhqr().setBakongApiToken(v)),
+    BAKONG_AUTO_CHECK("bakong.autoCheck", Section.PAYMENT, Type.BOOLEAN,
+            p -> String.valueOf(p.getKhqr().isAutoCheck()),
+            (p, v) -> p.getKhqr().setAutoCheck(Boolean.parseBoolean(v))),
+    BAKONG_CHECK_INTERVAL("bakong.checkIntervalSeconds", Section.PAYMENT, Type.INTERVAL,
+            p -> String.valueOf(p.getKhqr().getCheckIntervalSeconds()),
+            (p, v) -> p.getKhqr().setCheckIntervalSeconds(Integer.parseInt(v))),
+    /** Set only through the image upload endpoint. */
+    KHQR_STATIC_IMAGE("khqr.staticImage", Section.PAYMENT, Type.OBJECT_KEY,
+            p -> p.getKhqr().getStaticImageObject(), (p, v) -> p.getKhqr().setStaticImageObject(v));
+
+    public enum Section {
+        CONTACT, SOCIAL, TELEGRAM, PAYMENT
+    }
+
+    public enum Type {
+        TEXT, URL, USERNAME, CHAT_ID, CHAT_IDS, BAKONG_ACCOUNT, BOOLEAN, INTERVAL, BOT_TOKEN, API_TOKEN, OBJECT_KEY;
+
+        public boolean secret() {
+            return this == BOT_TOKEN || this == API_TOKEN;
+        }
+    }
+
+    private final String key;
+    private final Section section;
+    private final Type type;
+    private final Function<AppProperties, String> getter;
+    private final BiConsumer<AppProperties, String> setter;
+
+    SettingField(String key, Section section, Type type, Function<AppProperties, String> getter,
+            BiConsumer<AppProperties, String> setter) {
+        this.key = key;
+        this.section = section;
+        this.type = type;
+        this.getter = getter;
+        this.setter = setter;
+    }
+
+    public String key() {
+        return key;
+    }
+
+    public Section section() {
+        return section;
+    }
+
+    public Type type() {
+        return type;
+    }
+
+    public boolean secret() {
+        return type.secret();
+    }
+
+    public String read(AppProperties props) {
+        return getter.apply(props);
+    }
+
+    public void write(AppProperties props, String value) {
+        setter.accept(props, value);
+    }
+
+    public static Optional<SettingField> byKey(String key) {
+        return Arrays.stream(values()).filter(f -> f.key.equals(key)).findFirst();
+    }
+
+    /**
+     * Validates and normalises an admin-entered value. Blank means "empty" (e.g.
+     * hide a social link).
+     */
+    public String normalize(String raw) {
+        String v = raw == null ? "" : raw.trim();
+        switch (type) {
+            case TEXT -> {
+                if (v.length() > 200)
+                    throw invalid("at most 200 characters");
+            }
+            case URL -> {
+                if (!v.isEmpty() && !v.matches("(?i)https?://[^\\s<>\"]{1,290}")) {
+                    throw invalid("must be a link starting with https://");
+                }
+            }
+            case USERNAME -> {
+                if (!v.isEmpty() && !v.matches("@?[A-Za-z0-9_]{5,32}"))
+                    throw invalid("must be a Telegram username");
+                if (v.startsWith("@"))
+                    v = v.substring(1);
+            }
+            case CHAT_ID -> {
+                if (!v.isEmpty() && !v.matches("-?\\d{1,20}")) {
+                    throw invalid("must be a numeric chat id such as -1001234567890");
+                }
+            }
+            case CHAT_IDS -> {
+                v = String.join(",", Arrays.stream(v.split("[,\\s]+")).filter(s -> !s.isBlank()).toList());
+                if (!v.isEmpty() && !v.matches("-?\\d{1,20}(,-?\\d{1,20}){0,19}")) {
+                    throw invalid("must be numeric chat ids separated by commas");
+                }
+            }
+            case BAKONG_ACCOUNT -> {
+                if (!v.isEmpty() && !v.matches("[A-Za-z0-9_.\\-]{1,40}@[A-Za-z0-9_\\-]{1,20}")) {
+                    throw invalid("must look like name@bank");
+                }
+            }
+            case BOOLEAN -> {
+                if (!v.equals("true") && !v.equals("false"))
+                    throw invalid("must be true or false");
+            }
+            case INTERVAL -> {
+                if (!v.matches("[123]"))
+                    throw invalid("must be 1, 2 or 3 seconds");
+            }
+            case BOT_TOKEN -> {
+                if (!v.isEmpty() && !v.matches("\\d{5,15}:[A-Za-z0-9_-]{30,64}")) {
+                    throw invalid("does not look like a bot token from @BotFather");
+                }
+            }
+            case API_TOKEN -> {
+                if (v.length() > 4000 || v.matches(".*\\s.*"))
+                    throw invalid("is not a valid token");
+            }
+            case OBJECT_KEY -> throw invalid("is changed by uploading an image");
+        }
+        return v;
+    }
+
+    private ApiException invalid(String why) {
+        return ApiException.badRequest("INVALID_SETTING", key + " " + why);
+    }
+}

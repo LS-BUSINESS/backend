@@ -1,0 +1,9 @@
+target
+uploads
+db
+.idea
+.vscode
+*.iml
+*.log
+Dockerfile
+.dockerignore
