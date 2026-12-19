@@ -51,7 +51,7 @@ public class StatsService {
                              BigDecimal abandonedValue, long awaitingCount, long pendingCount, long cancelledCount) {
     }
 
-    public record TopProduct(Long productId, String name, long qty, long units, BigDecimal revenue) {
+    public record TopProduct(Long productId, String name, String imageUrl, long qty, long units, BigDecimal revenue) {
     }
 
     public record Stats(LocalDate from, LocalDate to, Summary summary, List<DailyPoint> daily,
@@ -133,21 +133,23 @@ public class StatsService {
     @Transactional(readOnly = true)
     public List<TopProduct> topProducts(LocalDate from, LocalDate to) {
         String sql = """
-                SELECT oi.product_id, oi.product_name,
+                SELECT oi.product_id, oi.product_name, p.image_url,
                        SUM(oi.qty)         AS qty,
                        SUM(oi.stock_units) AS units,
                        SUM(oi.subtotal)    AS revenue
                 FROM order_items oi
                 JOIN orders o ON o.id = oi.order_id
+                LEFT JOIN products p ON p.id = oi.product_id
                 WHERE o.status IN %s
                   AND o.created_at >= :fromTs AND o.created_at < :toTs
-                GROUP BY oi.product_id, oi.product_name
+                GROUP BY oi.product_id, oi.product_name, p.image_url
                 ORDER BY revenue DESC, units DESC
                 LIMIT 10
                 """.formatted(PAID);
         return jdbc.query(sql, range(from, to), (rs, i) -> new TopProduct(
                 (Long) rs.getObject("product_id", Long.class), rs.getString("product_name"),
-                rs.getLong("qty"), rs.getLong("units"), rs.getBigDecimal("revenue")));
+                rs.getString("image_url"), rs.getLong("qty"), rs.getLong("units"),
+                rs.getBigDecimal("revenue")));
     }
 
     private MapSqlParameterSource range(LocalDate from, LocalDate to) {
