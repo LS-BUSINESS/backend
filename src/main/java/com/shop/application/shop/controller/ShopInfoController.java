@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
 
 /** Public shop settings so the frontend image is not tied to one shop/domain. */
 @Tag(name = "Shop")
@@ -27,7 +30,8 @@ public class ShopInfoController {
 
     public record ShopInfo(String shopName, String siteUrl, String currency, String phone, String address,
                            String facebook, String instagram, String telegram, String tiktok, String botUsername,
-                           String paymentLink, String logoUrl, BigDecimal wholesaleMinOrder, int orderTtlMinutes) {
+                           String paymentLink, String logoUrl, String uiTemplate,
+                           BigDecimal wholesaleMinOrder, int orderTtlMinutes) {
     }
 
     @GetMapping("/api/shop")
@@ -37,10 +41,43 @@ public class ShopInfoController {
         String logoUrl = (logoKey != null && !logoKey.isBlank())
                 ? "/api/shop/logo?v=" + Math.abs(logoKey.hashCode())
                 : "/shop-profile.jpg";
+        String template = resolveActiveTemplate();
         return new ShopInfo(props.getShopName(), props.site(), "USD", c.getPhone(), c.getAddress(),
                 c.getFacebook(), c.getInstagram(), c.getTelegram(), c.getTiktok(), props.getTelegram().username(),
-                props.getKhqr().getPaymentLink(), logoUrl, props.getOrder().getWholesaleMinOrder(),
+                props.getKhqr().getPaymentLink(), logoUrl, template, props.getOrder().getWholesaleMinOrder(),
                 props.getOrder().getTtlMinutes());
+    }
+
+    /** Evaluates optional start/end schedule in Asia/Phnom_Penh; falls back to "none" outside the window. */
+    private String resolveActiveTemplate() {
+        String template = props.getUiTemplate();
+        if (template == null || template.isBlank() || "none".equalsIgnoreCase(template) || "default".equalsIgnoreCase(template)) {
+            return "none";
+        }
+        ZonedDateTime now = ZonedDateTime.now(props.zone());
+        ZonedDateTime start = parsePhnomPenh(props.getUiTemplateStartsAt(), false);
+        ZonedDateTime end = parsePhnomPenh(props.getUiTemplateEndsAt(), true);
+        if (start != null && now.isBefore(start)) {
+            return "none";
+        }
+        if (end != null && now.isAfter(end)) {
+            return "none";
+        }
+        return template;
+    }
+
+    private ZonedDateTime parsePhnomPenh(String raw, boolean endOfDay) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            String trimmed = raw.trim();
+            if (trimmed.length() == 10) {
+                LocalDate d = LocalDate.parse(trimmed);
+                return (endOfDay ? d.atTime(23, 59, 59) : d.atStartOfDay()).atZone(props.zone());
+            }
+            return LocalDateTime.parse(trimmed).atZone(props.zone());
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     @GetMapping("/api/shop/logo")
