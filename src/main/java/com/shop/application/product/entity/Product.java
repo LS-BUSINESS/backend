@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
@@ -17,6 +18,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -61,6 +63,21 @@ public class Product {
     @Column(name = "sale_price")
     private BigDecimal salePrice;
 
+    @Column(name = "discount_type")
+    private String discountType;
+
+    @Column(name = "discount_value")
+    private BigDecimal discountValue;
+
+    @Column(name = "promo_event")
+    private String promoEvent;
+
+    @Column(name = "promo_starts_at")
+    private Instant promoStartsAt;
+
+    @Column(name = "promo_ends_at")
+    private Instant promoEndsAt;
+
     @Column(name = "units_per_box", nullable = false)
     private int unitsPerBox = 1;
 
@@ -81,6 +98,10 @@ public class Product {
     @OrderBy("minBoxes ASC")
     private List<PriceTier> tiers = new ArrayList<>();
 
+    @ManyToMany(mappedBy = "products", fetch = FetchType.EAGER)
+    @BatchSize(size = 50)
+    private List<PromotionEvent> promotions = new ArrayList<>();
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -92,9 +113,93 @@ public class Product {
         updatedAt = Instant.now();
     }
 
+    /** Best active promotion event for this product at {@code now} (lowest valid sale price). */
+    public PromotionEvent activePromotionEvent(Instant now) {
+        if (promotions == null || promotions.isEmpty() || retailPrice == null) return null;
+        PromotionEvent best = null;
+        BigDecimal bestPrice = null;
+        for (PromotionEvent ev : promotions) {
+            if (!ev.isActiveAt(now)) continue;
+            BigDecimal candidate = ev.salePriceFor(retailPrice);
+            if (candidate != null && (bestPrice == null || candidate.compareTo(bestPrice) < 0)) {
+                bestPrice = candidate;
+                best = ev;
+            }
+        }
+        return best;
+    }
+
+    private boolean isDirectSaleActive(Instant now) {
+        if (salePrice == null || retailPrice == null || salePrice.compareTo(retailPrice) >= 0) {
+            return false;
+        }
+        if (promoStartsAt != null && now.isBefore(promoStartsAt)) {
+            return false;
+        }
+        if (promoEndsAt != null && now.isAfter(promoEndsAt)) {
+            return false;
+        }
+        return true;
+    }
+
+    /** Whether the product currently has an active discount/promotion (via event or direct sale price). */
+    public boolean isPromotionActive(Instant now) {
+        return effectiveSalePrice(now) != null;
+    }
+
+    /** NONE, SCHEDULED, ACTIVE, or EXPIRED. */
+    public String promotionStatus(Instant now) {
+        if (isPromotionActive(now)) {
+            return "ACTIVE";
+        }
+        boolean hasScheduled = false;
+        boolean hasExpired = false;
+        if (promotions != null) {
+            for (PromotionEvent ev : promotions) {
+                String st = ev.statusAt(now);
+                if ("SCHEDULED".equals(st)) hasScheduled = true;
+                else if ("EXPIRED".equals(st)) hasExpired = true;
+            }
+        }
+        if (salePrice != null && retailPrice != null && salePrice.compareTo(retailPrice) < 0) {
+            if (promoEndsAt != null && now.isAfter(promoEndsAt)) hasExpired = true;
+            else if (promoStartsAt != null && now.isBefore(promoStartsAt)) hasScheduled = true;
+        }
+        if (hasScheduled) return "SCHEDULED";
+        if (hasExpired) return "EXPIRED";
+        return "NONE";
+    }
+
+    /** Active sale price right now, or null if no discount / scheduled / expired. */
+    public BigDecimal effectiveSalePrice(Instant now) {
+        BigDecimal best = isDirectSaleActive(now) ? salePrice : null;
+        PromotionEvent ev = activePromotionEvent(now);
+        if (ev != null) {
+            BigDecimal evPrice = ev.salePriceFor(retailPrice);
+            if (evPrice != null && (best == null || evPrice.compareTo(best) < 0)) {
+                best = evPrice;
+            }
+        }
+        return best;
+    }
+
+    /** Active promotion event name right now (prefers winning promotion event over direct promoEvent). */
+    public String effectivePromoEvent(Instant now) {
+        PromotionEvent ev = activePromotionEvent(now);
+        BigDecimal direct = isDirectSaleActive(now) ? salePrice : null;
+        if (ev != null) {
+            BigDecimal evPrice = ev.salePriceFor(retailPrice);
+            if (evPrice != null && (direct == null || evPrice.compareTo(direct) <= 0)) {
+                return ev.getName();
+            }
+        }
+        return isDirectSaleActive(now) ? promoEvent : null;
+    }
+
     /** Retail price actually charged per piece. */
     public BigDecimal effectiveRetailPrice() {
-        return salePrice != null ? salePrice : retailPrice;
+        BigDecimal activeSale = effectiveSalePrice(Instant.now());
+        return activeSale != null ? activeSale : retailPrice;
     }
 
     public void replaceTiers(List<PriceTier> newTiers) {

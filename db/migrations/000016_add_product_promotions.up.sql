@@ -1,0 +1,6 @@
+ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS discount_type   VARCHAR(16),
+    ADD COLUMN IF NOT EXISTS discount_value  NUMERIC(10, 2),
+    ADD COLUMN IF NOT EXISTS promo_event     VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS promo_starts_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS promo_ends_at   TIMESTAMPTZ;

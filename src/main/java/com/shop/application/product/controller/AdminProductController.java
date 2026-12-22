@@ -7,8 +7,10 @@ import com.shop.application.product.service.ProductService;
 import com.shop.common.PageResponse;
 import com.shop.application.product.dto.ProductDtos.ActiveRequest;
 import com.shop.application.product.dto.ProductDtos.BulkResult;
+import com.shop.application.product.dto.ProductDtos.ClearPromotionRequest;
 import com.shop.application.product.dto.ProductDtos.ProductDto;
 import com.shop.application.product.dto.ProductDtos.ProductInput;
+import com.shop.application.product.dto.ProductDtos.PromotionRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -77,6 +79,18 @@ public class AdminProductController {
     public ResponseEntity<Void> delete(@PathVariable long id) {
         service.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Apply a scheduled discount/promotion to one or multiple products")
+    @PostMapping("/promotions/apply")
+    public List<ProductDto> applyPromotion(@Valid @RequestBody PromotionRequest req) {
+        return service.applyPromotion(req);
+    }
+
+    @Operation(summary = "Remove discount/promotion from one or multiple products")
+    @PostMapping("/promotions/clear")
+    public List<ProductDto> clearPromotions(@Valid @RequestBody ClearPromotionRequest req) {
+        return service.clearPromotions(req);
     }
 
     @Operation(summary = "Create many products in one request; returns a result per row")

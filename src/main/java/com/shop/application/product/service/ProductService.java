@@ -10,8 +10,10 @@ import com.shop.application.category.repository.CategoryRepository;
 import com.shop.common.ApiException;
 import com.shop.common.PageResponse;
 import com.shop.application.product.dto.ProductDtos.BulkResult;
+import com.shop.application.product.dto.ProductDtos.ClearPromotionRequest;
 import com.shop.application.product.dto.ProductDtos.ProductDto;
 import com.shop.application.product.dto.ProductDtos.ProductInput;
+import com.shop.application.product.dto.ProductDtos.PromotionRequest;
 import com.shop.application.product.dto.ProductDtos.RowResult;
 import com.shop.application.product.dto.ProductDtos.TierInput;
 import jakarta.validation.ConstraintViolation;
@@ -92,6 +94,69 @@ public class ProductService {
         Product p = productRepository.findById(id).orElseThrow(() -> ApiException.notFound("Product"));
         p.setActive(active);
         return ProductDto.of(p);
+    }
+
+    /**
+     * Applies a scheduled discount/promotion (percentage or fixed sale price) to one or many products.
+     */
+    @Transactional
+    public List<ProductDto> applyPromotion(PromotionRequest req) {
+        String type = req.discountType() == null ? "" : req.discountType().trim().toUpperCase();
+        if (!"PERCENT".equals(type) && !"PRICE".equals(type)) {
+            throw ApiException.badRequest("INVALID_DISCOUNT_TYPE", "discountType must be PERCENT or PRICE");
+        }
+        if ("PERCENT".equals(type) && (req.discountValue().compareTo(BigDecimal.ZERO) <= 0
+                || req.discountValue().compareTo(new BigDecimal("99.99")) > 0)) {
+            throw ApiException.badRequest("INVALID_DISCOUNT", "Percentage discount must be between 0.01 and 99.99");
+        }
+        if (req.promoStartsAt() != null && req.promoEndsAt() != null
+                && !req.promoEndsAt().isAfter(req.promoStartsAt())) {
+            throw ApiException.badRequest("INVALID_SCHEDULE", "End date must be after start date");
+        }
+        List<Product> products = productRepository.findAllById(req.productIds());
+        if (products.isEmpty()) {
+            throw ApiException.notFound("Products");
+        }
+        String event = blankToNull(req.promoEvent());
+        for (Product p : products) {
+            BigDecimal computedSale;
+            if ("PERCENT".equals(type)) {
+                BigDecimal factor = BigDecimal.ONE.subtract(
+                        req.discountValue().divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
+                computedSale = money(p.getRetailPrice().multiply(factor));
+            } else {
+                computedSale = money(req.discountValue());
+                if (computedSale.compareTo(p.getRetailPrice()) >= 0) {
+                    throw ApiException.badRequest("INVALID_SALE_PRICE",
+                            "Sale price ($" + computedSale + ") must be lower than retail price ($"
+                                    + p.getRetailPrice() + ") for " + p.getName());
+                }
+            }
+            p.setDiscountType(type);
+            p.setDiscountValue(money(req.discountValue()));
+            p.setSalePrice(computedSale);
+            p.setPromoEvent(event);
+            p.setPromoStartsAt(req.promoStartsAt());
+            p.setPromoEndsAt(req.promoEndsAt());
+        }
+        productRepository.flush();
+        return products.stream().map(ProductDto::of).toList();
+    }
+
+    /** Clears discount/promotion from one or many products. */
+    @Transactional
+    public List<ProductDto> clearPromotions(ClearPromotionRequest req) {
+        List<Product> products = productRepository.findAllById(req.productIds());
+        for (Product p : products) {
+            p.setSalePrice(null);
+            p.setDiscountType(null);
+            p.setDiscountValue(null);
+            p.setPromoEvent(null);
+            p.setPromoStartsAt(null);
+            p.setPromoEndsAt(null);
+        }
+        productRepository.flush();
+        return products.stream().map(ProductDto::of).toList();
     }
 
     /** Order history keeps a name snapshot, so deleting a product never breaks old orders. */
