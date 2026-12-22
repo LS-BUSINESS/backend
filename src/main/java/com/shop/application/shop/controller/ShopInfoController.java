@@ -8,12 +8,15 @@ import com.shop.config.AppProperties;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -81,17 +84,23 @@ public class ShopInfoController {
     }
 
     @GetMapping("/api/shop/logo")
-    public ResponseEntity<byte[]> logo() {
+    public ResponseEntity<byte[]> logo(@RequestParam(required = false) String v) {
         String key = props.getContact().getLogoObject();
         if (key == null || key.isBlank()) {
-            throw ApiException.notFound("Shop logo");
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(URI.create("/shop-profile.jpg"))
+                    .cacheControl(CacheControl.noCache())
+                    .build();
         }
         byte[] bytes = storage.getBytes(key).orElseThrow(() -> ApiException.notFound("Shop logo"));
         String ext = UploadService.detectExtension(bytes);
         MediaType type = MediaType.parseMediaType(UploadService.contentType(ext == null ? "png" : ext));
+        CacheControl cc = (v != null && !v.isBlank())
+                ? CacheControl.maxAge(Duration.ofDays(7)).cachePublic()
+                : CacheControl.noCache();
         return ResponseEntity.ok()
                 .contentType(type)
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
+                .cacheControl(cc)
                 .body(bytes);
     }
 }
