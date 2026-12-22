@@ -20,6 +20,12 @@ public class AppProperties {
     private String orderPrefix = "LSB";
     private String corsOrigins = "http://localhost:3000";
     private String timeZone = "Asia/Phnom_Penh";
+    /** Active storefront & admin-login UI template: "none" (default) or an event key like "khmer-new-year", "christmas", "new-year-2027". */
+    private String uiTemplate = "none";
+    /** Optional start date/time (YYYY-MM-DD or YYYY-MM-DDTHH:mm) in Asia/Phnom_Penh for the active template. */
+    private String uiTemplateStartsAt;
+    /** Optional end date/time (YYYY-MM-DD or YYYY-MM-DDTHH:mm) in Asia/Phnom_Penh for the active template. */
+    private String uiTemplateEndsAt;
 
     private Contact contact = new Contact();
     private Order order = new Order();

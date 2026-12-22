@@ -58,14 +58,21 @@ public enum SettingField {
     KHQR_STATIC_IMAGE("khqr.staticImage", Section.PAYMENT, Type.OBJECT_KEY,
             p -> p.getKhqr().getStaticImageObject(), (p, v) -> p.getKhqr().setStaticImageObject(v)),
     KHQR_PAYMENT_LINK("khqr.paymentLink", Section.PAYMENT, Type.URL,
-            p -> p.getKhqr().getPaymentLink(), (p, v) -> p.getKhqr().setPaymentLink(v));
+            p -> p.getKhqr().getPaymentLink(), (p, v) -> p.getKhqr().setPaymentLink(v)),
+
+    UI_TEMPLATE("ui.template", Section.APPEARANCE, Type.UI_TEMPLATE,
+            AppProperties::getUiTemplate, AppProperties::setUiTemplate),
+    UI_TEMPLATE_STARTS_AT("ui.templateStartsAt", Section.APPEARANCE, Type.LOCAL_DATETIME,
+            AppProperties::getUiTemplateStartsAt, AppProperties::setUiTemplateStartsAt),
+    UI_TEMPLATE_ENDS_AT("ui.templateEndsAt", Section.APPEARANCE, Type.LOCAL_DATETIME,
+            AppProperties::getUiTemplateEndsAt, AppProperties::setUiTemplateEndsAt);
 
     public enum Section {
-        CONTACT, SOCIAL, TELEGRAM, PAYMENT
+        CONTACT, SOCIAL, TELEGRAM, PAYMENT, APPEARANCE
     }
 
     public enum Type {
-        TEXT, URL, USERNAME, CHAT_ID, CHAT_IDS, BAKONG_ACCOUNT, BOOLEAN, INTERVAL, BOT_TOKEN, API_TOKEN, OBJECT_KEY;
+        TEXT, URL, USERNAME, CHAT_ID, CHAT_IDS, BAKONG_ACCOUNT, BOOLEAN, INTERVAL, BOT_TOKEN, API_TOKEN, OBJECT_KEY, UI_TEMPLATE, LOCAL_DATETIME;
 
         public boolean secret() {
             return this == BOT_TOKEN || this == API_TOKEN;
@@ -171,6 +178,17 @@ public enum SettingField {
                     throw invalid("is not a valid token");
             }
             case OBJECT_KEY -> throw invalid("is changed by uploading an image");
+            case UI_TEMPLATE -> {
+                v = v.isEmpty() || v.equalsIgnoreCase("default") ? "none" : v.toLowerCase();
+                if (!v.matches("none|christmas|new-year-2027|khmer-new-year")) {
+                    throw invalid("must be one of: none (default), khmer-new-year, christmas, new-year-2027");
+                }
+            }
+            case LOCAL_DATETIME -> {
+                if (!v.isEmpty() && !v.matches("\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2})?)?")) {
+                    throw invalid("must be YYYY-MM-DD or YYYY-MM-DDTHH:mm (Asia/Phnom_Penh)");
+                }
+            }
         }
         return v;
     }
