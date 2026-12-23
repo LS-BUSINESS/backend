@@ -43,7 +43,7 @@ public class ShopInfoController {
         String logoKey = c.getLogoObject();
         String logoUrl = (logoKey != null && !logoKey.isBlank())
                 ? "/api/shop/logo?v=" + Math.abs(logoKey.hashCode())
-                : "/shop-profile.jpg";
+                : "/ls.png";
         String template = resolveActiveTemplate();
         return new ShopInfo(props.getShopName(), props.site(), "USD", c.getPhone(), c.getAddress(),
                 c.getFacebook(), c.getInstagram(), c.getTelegram(), c.getTiktok(), props.getTelegram().username(),
@@ -88,7 +88,7 @@ public class ShopInfoController {
         String key = props.getContact().getLogoObject();
         if (key == null || key.isBlank()) {
             return ResponseEntity.status(HttpStatus.FOUND)
-                    .location(URI.create("/shop-profile.jpg"))
+                    .location(URI.create("/ls.png"))
                     .cacheControl(CacheControl.noCache())
                     .build();
         }
