@@ -21,6 +21,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -60,6 +61,9 @@ public class AdminSettingsController {
             BakongPaymentChecker.Status bakong,
             boolean hasStaticKhqrImage,
             boolean hasShopLogo,
+            boolean hasLeftSideBanner,
+            boolean hasRightSideBanner,
+            boolean hasRight2SideBanner,
             boolean hasSeedData) {
     }
 
@@ -74,8 +78,14 @@ public class AdminSettingsController {
     public SettingsResponse get() {
         String logo = props.getContact().getLogoObject();
         boolean hasLogo = logo != null && !logo.isBlank();
+        String leftBanner = props.getSideBannerLeftObject();
+        boolean hasLeft = leftBanner != null && !leftBanner.isBlank();
+        String rightBanner = props.getSideBannerRightObject();
+        boolean hasRight = rightBanner != null && !rightBanner.isBlank();
+        String right2Banner = props.getSideBannerRight2Object();
+        boolean hasRight2 = right2Banner != null && !right2Banner.isBlank();
         return new SettingsResponse(settingsService.view(), bakongChecker.status(),
-                khqrService.hasStaticImage(), hasLogo, seedCleanupService.hasSeedData());
+                khqrService.hasStaticImage(), hasLogo, hasLeft, hasRight, hasRight2, seedCleanupService.hasSeedData());
     }
 
     @Operation(summary = "Save or reset Mode of Operation (MOP) settings")
@@ -148,10 +158,47 @@ public class AdminSettingsController {
         return get();
     }
 
+    @Operation(summary = "Upload custom left or right storefront side poster (stored in MinIO)")
+    @PostMapping(value = "/side-banner/{side}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public SettingsResponse uploadSideBanner(@PathVariable String side,
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal AdminPrincipal admin) {
+        String normalized = side == null ? "" : side.trim().toLowerCase();
+        if (!normalized.equals("left") && !normalized.equals("right") && !normalized.equals("right2")) {
+            throw ApiException.badRequest("INVALID_SIDE", "side must be 'left', 'right', or 'right2'");
+        }
+        UploadService.Image img = UploadService.readImage(file);
+        String key = "branding/side-" + normalized + "-" + UploadService.randomName() + "." + img.extension();
+        storage.put(key, img.bytes(), img.contentType());
+        String previous = settingsService.setSideBanner(normalized, key, admin.actorLabel());
+        if (previous != null && !previous.isBlank() && !previous.equals(key)) {
+            storage.delete(previous);
+        }
+        return get();
+    }
+
+    @Operation(summary = "Reset custom left or right storefront side poster back to default template")
+    @DeleteMapping("/side-banner/{side}")
+    public SettingsResponse deleteSideBanner(@PathVariable String side,
+            @AuthenticationPrincipal AdminPrincipal admin) {
+        String normalized = side == null ? "" : side.trim().toLowerCase();
+        String previous = settingsService.setSideBanner(normalized, null, admin.actorLabel());
+        if (previous != null && !previous.isBlank()) {
+            storage.delete(previous);
+        }
+        return get();
+    }
+
     @Operation(summary = "Remove sample seed data (banners, sample products, unused sample categories)")
     @PostMapping("/seed-data/remove")
     public SeedCleanupService.Result removeSeedData(@AuthenticationPrincipal AdminPrincipal admin) {
         return seedCleanupService.removeSeedData(admin.actorLabel());
+    }
+
+    @Operation(summary = "Restore sample demo data (categories, 12 sample products with tiers, and 3 banners)")
+    @PostMapping("/seed-data/restore")
+    public SeedCleanupService.RestoreResult restoreSeedData(@AuthenticationPrincipal AdminPrincipal admin) {
+        return seedCleanupService.restoreSeedData(admin.actorLabel());
     }
 
     @Operation(summary = "Send a test Telegram message to configured owner chats and admin channel")

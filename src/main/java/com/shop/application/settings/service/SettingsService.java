@@ -164,6 +164,37 @@ public class SettingsService {
         return previous;
     }
 
+    /** Stores the object key of a storefront side poster ("left", "right", or "right2"; null = reset to default). */
+    @Transactional
+    public String setSideBanner(String side, String objectKey, String actor) {
+        String normalized = side == null ? "" : side.trim().toLowerCase();
+        SettingField field;
+        String previous;
+        switch (normalized) {
+            case "left" -> {
+                field = SettingField.UI_SIDE_BANNER_LEFT;
+                previous = props.getSideBannerLeftObject();
+                setObjectKey(field, objectKey, actor);
+                props.setSideBannerLeftObject(objectKey);
+            }
+            case "right" -> {
+                field = SettingField.UI_SIDE_BANNER_RIGHT;
+                previous = props.getSideBannerRightObject();
+                setObjectKey(field, objectKey, actor);
+                props.setSideBannerRightObject(objectKey);
+            }
+            case "right2" -> {
+                field = SettingField.UI_SIDE_BANNER_RIGHT_2;
+                previous = props.getSideBannerRight2Object();
+                setObjectKey(field, objectKey, actor);
+                props.setSideBannerRight2Object(objectKey);
+            }
+            default -> throw ApiException.badRequest("INVALID_SIDE", "side must be 'left', 'right', or 'right2'");
+        }
+        events.publishEvent(new SettingsChangedEvent(EnumSet.of(field)));
+        return previous;
+    }
+
     private void setObjectKey(SettingField field, String objectKey, String actor) {
         if (objectKey == null) {
             repository.deleteById(field.key());

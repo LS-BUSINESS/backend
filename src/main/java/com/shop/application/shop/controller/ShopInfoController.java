@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,6 +35,9 @@ public class ShopInfoController {
     public record ShopInfo(String shopName, String siteUrl, String currency, String phone, String address,
                            String facebook, String instagram, String telegram, String tiktok, String botUsername,
                            String paymentLink, String logoUrl, String uiTemplate,
+                           boolean sideBannersEnabled, String sideBannerLeftUrl, String sideBannerRightUrl,
+                           String sideBannerRight2Url,
+                           String sideBannerLeftLink, String sideBannerRightLink, String sideBannerRight2Link,
                            BigDecimal wholesaleMinOrder, int orderTtlMinutes) {
     }
 
@@ -44,10 +48,25 @@ public class ShopInfoController {
         String logoUrl = (logoKey != null && !logoKey.isBlank())
                 ? "/api/shop/logo?v=" + Math.abs(logoKey.hashCode())
                 : "/ls.png";
+        String leftKey = props.getSideBannerLeftObject();
+        String leftUrl = (leftKey != null && !leftKey.isBlank())
+                ? "/api/shop/side-banner/left?v=" + Math.abs(leftKey.hashCode())
+                : null;
+        String rightKey = props.getSideBannerRightObject();
+        String rightUrl = (rightKey != null && !rightKey.isBlank())
+                ? "/api/shop/side-banner/right?v=" + Math.abs(rightKey.hashCode())
+                : null;
+        String right2Key = props.getSideBannerRight2Object();
+        String right2Url = (right2Key != null && !right2Key.isBlank())
+                ? "/api/shop/side-banner/right2?v=" + Math.abs(right2Key.hashCode())
+                : null;
         String template = resolveActiveTemplate();
         return new ShopInfo(props.getShopName(), props.site(), "USD", c.getPhone(), c.getAddress(),
                 c.getFacebook(), c.getInstagram(), c.getTelegram(), c.getTiktok(), props.getTelegram().username(),
-                props.getKhqr().getPaymentLink(), logoUrl, template, props.getOrder().getWholesaleMinOrder(),
+                props.getKhqr().getPaymentLink(), logoUrl, template,
+                props.isSideBannersEnabled(), leftUrl, rightUrl, right2Url,
+                props.getSideBannerLeftLink(), props.getSideBannerRightLink(), props.getSideBannerRight2Link(),
+                props.getOrder().getWholesaleMinOrder(),
                 props.getOrder().getTtlMinutes());
     }
 
@@ -93,6 +112,33 @@ public class ShopInfoController {
                     .build();
         }
         byte[] bytes = storage.getBytes(key).orElseThrow(() -> ApiException.notFound("Shop logo"));
+        String ext = UploadService.detectExtension(bytes);
+        MediaType type = MediaType.parseMediaType(UploadService.contentType(ext == null ? "png" : ext));
+        CacheControl cc = (v != null && !v.isBlank())
+                ? CacheControl.maxAge(Duration.ofDays(7)).cachePublic()
+                : CacheControl.noCache();
+        return ResponseEntity.ok()
+                .contentType(type)
+                .cacheControl(cc)
+                .body(bytes);
+    }
+
+    @GetMapping("/api/shop/side-banner/{side}")
+    public ResponseEntity<byte[]> sideBanner(@PathVariable String side, @RequestParam(required = false) String v) {
+        String key;
+        if ("left".equalsIgnoreCase(side)) {
+            key = props.getSideBannerLeftObject();
+        } else if ("right".equalsIgnoreCase(side)) {
+            key = props.getSideBannerRightObject();
+        } else if ("right2".equalsIgnoreCase(side)) {
+            key = props.getSideBannerRight2Object();
+        } else {
+            throw ApiException.notFound("Side banner");
+        }
+        if (key == null || key.isBlank()) {
+            throw ApiException.notFound("Side banner");
+        }
+        byte[] bytes = storage.getBytes(key).orElseThrow(() -> ApiException.notFound("Side banner"));
         String ext = UploadService.detectExtension(bytes);
         MediaType type = MediaType.parseMediaType(UploadService.contentType(ext == null ? "png" : ext));
         CacheControl cc = (v != null && !v.isBlank())

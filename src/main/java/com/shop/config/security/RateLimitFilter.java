@@ -37,8 +37,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (uri == null || !uri.startsWith("/api/")) return true;
         // Telegram webhook is verified by secret header and must never be rate-limited
         if (uri.equals("/api/telegram/webhook")) return true;
-        // Static logo endpoint is cached/fetched on every tab load
-        return uri.equals("/api/shop/logo");
+        // Static logo and side poster endpoints are cached/fetched on page loads
+        return uri.equals("/api/shop/logo") || uri.startsWith("/api/shop/side-banner/");
     }
 
     @Override
@@ -68,7 +68,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private static Limit resolveLimit(String uri) {
-        if (uri.startsWith("/api/admin/uploads") || uri.contains("/khqr-image") || uri.contains("/shop-logo")) {
+        if (uri.startsWith("/api/admin/uploads") || uri.contains("/khqr-image") || uri.contains("/shop-logo")
+                || uri.contains("/side-banner/")) {
             return Limit.UPLOAD;
         }
         if (uri.startsWith("/api/admin/")) {

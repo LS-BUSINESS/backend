@@ -66,7 +66,7 @@ app:
   cors-origins: ${CORS_ORIGINS:${SITE_URL:http://localhost:3000}}
   time-zone: ${SHOP_TIME_ZONE:Asia/Phnom_Penh}
   contact:
-    phone: ${SHOP_PHONE:+855 12 345 678}
+    phone: ${SHOP_PHONE:+855 99 985 887}
     address: ${SHOP_ADDRESS:Street 271, Phnom Penh, Cambodia}
     facebook: ${SHOP_FACEBOOK:https://facebook.com/}
     instagram: ${SHOP_INSTAGRAM:https://instagram.com/}

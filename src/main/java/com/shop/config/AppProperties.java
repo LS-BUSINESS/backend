@@ -26,6 +26,20 @@ public class AppProperties {
     private String uiTemplateStartsAt;
     /** Optional end date/time (YYYY-MM-DD or YYYY-MM-DDTHH:mm) in Asia/Phnom_Penh for the active template. */
     private String uiTemplateEndsAt;
+    /** Whether left & right storefront side poster banners are active (default: true). */
+    private boolean sideBannersEnabled = true;
+    /** Object key (in MinIO) of the custom left side poster; null uses built-in template. */
+    private String sideBannerLeftObject;
+    /** Object key (in MinIO) of the custom right side poster #1; null uses built-in template. */
+    private String sideBannerRightObject;
+    /** Object key (in MinIO) of the custom right side poster #2; null uses built-in template. */
+    private String sideBannerRight2Object;
+    /** Optional click link URL for the left side poster. */
+    private String sideBannerLeftLink;
+    /** Optional click link URL for the right side poster #1. */
+    private String sideBannerRightLink;
+    /** Optional click link URL for the right side poster #2. */
+    private String sideBannerRight2Link;
 
     private Contact contact = new Contact();
     private Order order = new Order();

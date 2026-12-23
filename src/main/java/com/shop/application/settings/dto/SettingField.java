@@ -65,14 +65,29 @@ public enum SettingField {
     UI_TEMPLATE_STARTS_AT("ui.templateStartsAt", Section.APPEARANCE, Type.LOCAL_DATETIME,
             AppProperties::getUiTemplateStartsAt, AppProperties::setUiTemplateStartsAt),
     UI_TEMPLATE_ENDS_AT("ui.templateEndsAt", Section.APPEARANCE, Type.LOCAL_DATETIME,
-            AppProperties::getUiTemplateEndsAt, AppProperties::setUiTemplateEndsAt);
+            AppProperties::getUiTemplateEndsAt, AppProperties::setUiTemplateEndsAt),
+    UI_SIDE_BANNERS_ENABLED("ui.sideBannersEnabled", Section.APPEARANCE, Type.BOOLEAN,
+            p -> String.valueOf(p.isSideBannersEnabled()),
+            (p, v) -> p.setSideBannersEnabled(Boolean.parseBoolean(v))),
+    UI_SIDE_BANNER_LEFT("ui.sideBannerLeft", Section.APPEARANCE, Type.OBJECT_KEY,
+            AppProperties::getSideBannerLeftObject, AppProperties::setSideBannerLeftObject),
+    UI_SIDE_BANNER_RIGHT("ui.sideBannerRight", Section.APPEARANCE, Type.OBJECT_KEY,
+            AppProperties::getSideBannerRightObject, AppProperties::setSideBannerRightObject),
+    UI_SIDE_BANNER_RIGHT_2("ui.sideBannerRight2", Section.APPEARANCE, Type.OBJECT_KEY,
+            AppProperties::getSideBannerRight2Object, AppProperties::setSideBannerRight2Object),
+    UI_SIDE_BANNER_LEFT_LINK("ui.sideBannerLeftLink", Section.APPEARANCE, Type.LINK,
+            AppProperties::getSideBannerLeftLink, AppProperties::setSideBannerLeftLink),
+    UI_SIDE_BANNER_RIGHT_LINK("ui.sideBannerRightLink", Section.APPEARANCE, Type.LINK,
+            AppProperties::getSideBannerRightLink, AppProperties::setSideBannerRightLink),
+    UI_SIDE_BANNER_RIGHT_2_LINK("ui.sideBannerRight2Link", Section.APPEARANCE, Type.LINK,
+            AppProperties::getSideBannerRight2Link, AppProperties::setSideBannerRight2Link);
 
     public enum Section {
         CONTACT, SOCIAL, TELEGRAM, PAYMENT, APPEARANCE
     }
 
     public enum Type {
-        TEXT, URL, USERNAME, CHAT_ID, CHAT_IDS, BAKONG_ACCOUNT, BOOLEAN, INTERVAL, BOT_TOKEN, API_TOKEN, OBJECT_KEY, UI_TEMPLATE, LOCAL_DATETIME;
+        TEXT, URL, LINK, USERNAME, CHAT_ID, CHAT_IDS, BAKONG_ACCOUNT, BOOLEAN, INTERVAL, BOT_TOKEN, API_TOKEN, OBJECT_KEY, UI_TEMPLATE, LOCAL_DATETIME;
 
         public boolean secret() {
             return this == BOT_TOKEN || this == API_TOKEN;
@@ -136,6 +151,11 @@ public enum SettingField {
             case URL -> {
                 if (!v.isEmpty() && !v.matches("(?i)https?://[^\\s<>\"]{1,290}")) {
                     throw invalid("must be a link starting with https://");
+                }
+            }
+            case LINK -> {
+                if (!v.isEmpty() && !v.matches("(?i)(https?://[^\\s<>\"]{1,290}|/[^\\s<>\"]{0,290})")) {
+                    throw invalid("must be a relative path (/products) or https:// link");
                 }
             }
             case USERNAME -> {
