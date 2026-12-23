@@ -38,6 +38,9 @@ public final class AuthDtos {
             @NotBlank @Pattern(regexp = "\\d{6}", message = "OTP must be 6 digits") String otp) {
     }
 
+    public record ResendOtpRequest(@NotBlank String pinToken) {
+    }
+
     public record CompleteSetupRequest(
             @NotBlank @Size(min = 8, max = 100, message = "Password must be 8-100 characters") String newPassword,
             @NotBlank @Pattern(regexp = "\\d{4}", message = "PIN must be 4 digits") String newPin) {

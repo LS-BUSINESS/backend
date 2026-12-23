@@ -1,8 +1,11 @@
 package com.shop.application.payment.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.shop.common.CircuitBreaker;
+import com.shop.common.CircuitBreakerRegistry;
 import com.shop.config.AppProperties;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -30,13 +33,21 @@ public class BakongClient {
 
     private final AppProperties props;
     private final RestClient client;
+    private final CircuitBreaker circuitBreaker;
 
-    public BakongClient(AppProperties props) {
+    @Autowired
+    public BakongClient(AppProperties props, CircuitBreakerRegistry registry) {
         this.props = props;
+        this.circuitBreaker = registry.getOrCreate("bakong", 4, Duration.ofSeconds(60));
         HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(Duration.ofSeconds(10));
         this.client = RestClient.builder().requestFactory(factory).build();
+    }
+
+    /** Convenience constructor for unit tests. */
+    public BakongClient(AppProperties props) {
+        this(props, new CircuitBreakerRegistry(java.time.Clock.systemUTC()));
     }
 
     public enum Problem { NONE, NO_TOKEN, UNAUTHORIZED, NETWORK, API_ERROR }
@@ -59,6 +70,9 @@ public class BakongClient {
         if (md5s == null || md5s.isEmpty()) return CheckResult.ok(Map.of());
         String token = props.getKhqr().getBakongApiToken();
         if (token == null || token.isBlank()) return CheckResult.error(Problem.NO_TOKEN, "BAKONG_API_TOKEN is empty");
+        if (!circuitBreaker.allowRequest()) {
+            return CheckResult.error(Problem.NETWORK, "Bakong API temporarily paused (circuit breaker open)");
+        }
         String base = baseUrl();
         try {
             JsonNode root = client.post()
@@ -68,10 +82,14 @@ public class BakongClient {
                     .body(Map.of("md5", md5s.stream().limit(MAX_BATCH).toList()))
                     .retrieve()
                     .body(JsonNode.class);
-            return parseBatch(root);
+            CheckResult result = parseBatch(root);
+            if (result.problem() == Problem.NONE) circuitBreaker.recordSuccess();
+            else circuitBreaker.recordFailure();
+            return result;
         } catch (org.springframework.web.client.HttpClientErrorException.Unauthorized e) {
             return CheckResult.error(Problem.UNAUTHORIZED, "Bakong API token rejected (401)");
         } catch (Exception e) {
+            circuitBreaker.recordFailure();
             return CheckResult.error(Problem.NETWORK, e.getMessage());
         }
     }
@@ -80,6 +98,9 @@ public class BakongClient {
         if (md5 == null || md5.isBlank()) return CheckResult.ok(Map.of());
         String token = props.getKhqr().getBakongApiToken();
         if (token == null || token.isBlank()) return CheckResult.error(Problem.NO_TOKEN, "BAKONG_API_TOKEN is empty");
+        if (!circuitBreaker.allowRequest()) {
+            return CheckResult.error(Problem.NETWORK, "Bakong API temporarily paused (circuit breaker open)");
+        }
         String base = baseUrl();
         try {
             JsonNode root = client.post()
@@ -89,20 +110,27 @@ public class BakongClient {
                     .body(Map.of("md5", md5))
                     .retrieve()
                     .body(JsonNode.class);
-            if (root == null) return CheckResult.error(Problem.API_ERROR, "Empty response from Bakong");
+            if (root == null) {
+                circuitBreaker.recordFailure();
+                return CheckResult.error(Problem.API_ERROR, "Empty response from Bakong");
+            }
             int code = root.path("responseCode").asInt(-1);
             if (code == 0 && root.hasNonNull("data") && root.get("data").isObject()) {
+                circuitBreaker.recordSuccess();
                 Transaction tx = parseTx(md5, root.get("data"));
                 return tx == null ? CheckResult.ok(Map.of()) : CheckResult.ok(Map.of(tx.md5(), tx));
             }
             if (code == 1 || code == 11) {
+                circuitBreaker.recordSuccess();
                 return CheckResult.ok(Map.of()); // transaction not found yet
             }
+            circuitBreaker.recordFailure();
             return CheckResult.error(Problem.API_ERROR,
                     "Bakong responseCode=" + code + " " + root.path("responseMessage").asText(""));
         } catch (org.springframework.web.client.HttpClientErrorException.Unauthorized e) {
             return CheckResult.error(Problem.UNAUTHORIZED, "Bakong API token rejected (401)");
         } catch (Exception e) {
+            circuitBreaker.recordFailure();
             return CheckResult.error(Problem.NETWORK, e.getMessage());
         }
     }

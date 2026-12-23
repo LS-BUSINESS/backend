@@ -96,6 +96,7 @@ app:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
     pin: ${ADMIN_PIN:}
+    portal-key: ${ADMIN_PORTAL_KEY:}
     pin-max-attempts: 5
     pin-lock-minutes: 15
   khqr:

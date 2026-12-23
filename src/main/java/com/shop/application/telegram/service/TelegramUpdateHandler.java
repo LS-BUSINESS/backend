@@ -1,5 +1,6 @@
 package com.shop.application.telegram.service;
 
+import com.shop.application.auth.service.AdminPortalTokenService;
 import com.shop.application.telegram.repository.TelegramUpdateStore;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -44,6 +45,7 @@ public class TelegramUpdateHandler {
     private final OrderService orderService;
     private final StatsService statsService;
     private final BakongPaymentChecker bakongChecker;
+    private final AdminPortalTokenService portalTokens;
     private final AppProperties props;
     private final Clock clock;
 
@@ -52,7 +54,7 @@ public class TelegramUpdateHandler {
             TelegramOrderNotifier notifier, OrderPaymentService paymentService,
             OrderRepository orderRepository, OrderService orderService,
             StatsService statsService, BakongPaymentChecker bakongChecker,
-            AppProperties props, Clock clock) {
+            AdminPortalTokenService portalTokens, AppProperties props, Clock clock) {
         this.api = api;
         this.msg = msg;
         this.store = store;
@@ -62,8 +64,19 @@ public class TelegramUpdateHandler {
         this.orderService = orderService;
         this.statsService = statsService;
         this.bakongChecker = bakongChecker;
+        this.portalTokens = portalTokens;
         this.props = props;
         this.clock = clock;
+    }
+
+    /** Backwards-compatible constructor for unit tests. */
+    TelegramUpdateHandler(TelegramApi api, TelegramMessages msg, TelegramUpdateStore store,
+            TelegramOrderNotifier notifier, OrderPaymentService paymentService,
+            OrderRepository orderRepository, OrderService orderService,
+            StatsService statsService, BakongPaymentChecker bakongChecker,
+            AppProperties props, Clock clock) {
+        this(api, msg, store, notifier, paymentService, orderRepository, orderService, statsService,
+                bakongChecker, new AdminPortalTokenService(props, clock), props, clock);
     }
 
     /**
@@ -145,6 +158,21 @@ public class TelegramUpdateHandler {
                         handleToday(chatId);
                     else
                         api.sendMessage(chatId, msg.notAllowed(), null);
+                }
+                case "/admin", "/login" -> {
+                    if (!privateChat)
+                        return;
+                    if (owner(fromId, chatId)) {
+                        String url = portalTokens.issueLoginUrl().orElse(props.site() + "/admin/login");
+                        Map<String, Object> kb = Map.of("inline_keyboard", List.of(
+                                List.of(Map.of("text", "🔐 Open Admin Login", "url", url))));
+                        api.sendMessage(chatId,
+                                "🔐 <b>Admin Login Link</b>\n\nTap the button below to open the admin login page.\n"
+                                        + "⏳ This signed link expires in <b>5 minutes</b>.",
+                                kb);
+                    } else {
+                        api.sendMessage(chatId, msg.notAllowed(), null);
+                    }
                 }
                 case "/help" -> api.sendMessage(chatId, msg.help(), null);
                 default -> {

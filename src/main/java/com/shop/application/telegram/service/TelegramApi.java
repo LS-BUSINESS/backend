@@ -4,8 +4,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.shop.common.CircuitBreaker;
+import com.shop.common.CircuitBreakerRegistry;
 import com.shop.config.AppProperties;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -36,15 +39,23 @@ public class TelegramApi {
     private final AppProperties props;
     private final ObjectMapper mapper;
     private final RestClient client;
+    private final CircuitBreaker circuitBreaker;
 
-    public TelegramApi(AppProperties props, ObjectMapper mapper) {
+    @Autowired
+    public TelegramApi(AppProperties props, ObjectMapper mapper, CircuitBreakerRegistry registry) {
         this.props = props;
         this.mapper = mapper;
+        this.circuitBreaker = registry.getOrCreate("telegram", 5, Duration.ofSeconds(30));
         HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         // long polling waits up to 25s on the server side
         factory.setReadTimeout(Duration.ofSeconds(40));
         this.client = RestClient.builder().requestFactory(factory).build();
+    }
+
+    /** Convenience constructor for unit tests without a Spring registry. */
+    public TelegramApi(AppProperties props, ObjectMapper mapper) {
+        this(props, mapper, new CircuitBreakerRegistry(java.time.Clock.systemUTC()));
     }
 
     public boolean hasToken() {
@@ -202,10 +213,15 @@ public class TelegramApi {
     }
 
     private Optional<JsonNode> execute(String method, Request request) {
+        if (!circuitBreaker.allowRequest()) {
+            log.warn("Telegram {} skipped: circuit breaker is OPEN", method);
+            return Optional.empty();
+        }
         for (int attempt = 1; attempt <= 3; attempt++) {
             try {
                 JsonNode node = request.run();
                 if (node.path("ok").asBoolean(false)) {
+                    circuitBreaker.recordSuccess();
                     return Optional.of(node.path("result"));
                 }
                 int code = node.path("error_code").asInt();
@@ -218,7 +234,14 @@ public class TelegramApi {
                     }
                 }
                 if (description.contains("message is not modified")) {
+                    circuitBreaker.recordSuccess();
                     return Optional.of(JsonNodeFactory.instance.objectNode());
+                }
+                if (code >= 500 || code == 429) {
+                    circuitBreaker.recordFailure();
+                } else {
+                    // 4xx client errors (e.g. bad chat_id) do not indicate Telegram API outage
+                    circuitBreaker.recordSuccess();
                 }
                 log.warn("Telegram {} failed: {} {}", method, code, description);
                 return Optional.empty();
@@ -227,10 +250,12 @@ public class TelegramApi {
                     sleep(700L * attempt);
                     continue;
                 }
+                circuitBreaker.recordFailure();
                 log.warn("Telegram {} error: {}", method, e.getMessage());
                 return Optional.empty();
             }
         }
+        circuitBreaker.recordFailure();
         return Optional.empty();
     }
 

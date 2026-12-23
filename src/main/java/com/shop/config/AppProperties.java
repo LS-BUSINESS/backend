@@ -100,6 +100,7 @@ public class AppProperties {
         private String email;
         private String password;
         private String pin;
+        private String portalKey;
         private int pinMaxAttempts = 5;
         private int pinLockMinutes = 15;
     }

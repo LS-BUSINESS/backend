@@ -28,17 +28,28 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Two-step admin login:
+ * Three-step admin login:
  * - First login (temp password): password -> 6-digit Telegram OTP -> access + refresh tokens -> set new password & PIN.
- * - Normal login: password -> pin-pending token -> 4-digit PIN -> access + refresh tokens.
+ * - Normal login: password -> 4-digit PIN -> 6-digit Telegram OTP (sent to TELEGRAM_OWNER_CHAT_IDS) -> access + refresh tokens.
+ *
+ * Progressive silent PIN lockout (cached in memory + persisted on Admin, never revealed to frontend):
+ * 3 fails = 3 min, 4 fails = 5 min, 5 fails = 15 min, 6 fails = 30 min, 7+ fails = x2 each time (60, 120, ...).
  */
 @Slf4j
 @Service
 public class AuthService {
 
     private static final SecureRandom OTP_RANDOM = new SecureRandom();
+    private static final Duration OTP_TTL = Duration.ofMinutes(5);
+    private static final long MAX_LOCK_MINUTES = 24L * 60L;
+
+    private record PinLockState(int attempts, Instant lockedUntil) {
+    }
+
+    private final ConcurrentHashMap<Long, PinLockState> pinLockCache = new ConcurrentHashMap<>();
 
     private final AdminRepository adminRepository;
     private final LoginLogRepository loginLogRepository;
@@ -77,21 +88,13 @@ public class AuthService {
                     LoginLog.Step.PASSWORD, false, now));
             throw ApiException.unauthorized("INVALID_CREDENTIALS", "Invalid email or password");
         }
-        if (admin.isLocked(now)) {
+        if (isSilentlyLocked(admin, now)) {
             loginLogRepository.save(LoginLog.of(admin.getId(), normalized, ip, LoginLog.Step.PASSWORD, false, now));
-            throw locked(admin.getLockedUntil());
+            throw ApiException.unauthorized("INVALID_CREDENTIALS", "Invalid email or password");
         }
         loginLogRepository.save(LoginLog.of(admin.getId(), normalized, ip, LoginLog.Step.PASSWORD, true, now));
         if (admin.isMustChangePassword()) {
-            String otp = String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
-            Duration otpTtl = jwtService.ttl(JwtService.TYPE_OTP_PENDING);
-            admin.setOtpHash(passwordEncoder.encode(otp));
-            admin.setOtpExpiresAt(now.plus(otpTtl));
-            adminRepository.save(admin);
-            sendOtpToTelegram(admin.getEmail(), otp);
-            String token = jwtService.issue(admin.getId(), admin.getEmail(), JwtService.TYPE_OTP_PENDING,
-                    admin.getTokenVersion());
-            return new PinChallenge(token, now.plus(otpTtl), 6, false, true, null);
+            return issueOtpChallenge(admin, now, "Admin First-Login OTP");
         }
         if (!admin.hasPin()) {
             return new PinChallenge(null, null, 0, false, false, issueTokens(admin, now));
@@ -102,7 +105,7 @@ public class AuthService {
     }
 
     @Transactional(noRollbackFor = ApiException.class)
-    public TokenPair verifyPin(String pinToken, String pin, String ip) {
+    public PinChallenge verifyPin(String pinToken, String pin, String ip) {
         Instant now = clock.instant();
         var claims = jwtService.verify(pinToken, JwtService.TYPE_PIN_PENDING)
                 .orElseThrow(() -> ApiException.unauthorized("PIN_SESSION_EXPIRED",
@@ -113,33 +116,37 @@ public class AuthService {
             throw ApiException.badRequest("PIN_NOT_SET", "PIN is not set yet");
         }
 
-        int maxAttempts = props.getAdmin().getPinMaxAttempts();
-        if (admin.isLocked(now)) {
+        // Silent lockout check (cache + DB): do not reveal lock status or timer to the frontend.
+        if (isSilentlyLocked(admin, now)) {
             loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, false, now));
-            throw locked(admin.getLockedUntil());
+            throw ApiException.unauthorized("INVALID_PIN", "Wrong PIN");
         }
 
         if (!passwordEncoder.matches(pin, admin.getPinHash())) {
-            int attempts = admin.getFailedPinAttempts() + 1;
-            loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, false, now));
-            if (attempts >= maxAttempts) {
-                admin.setFailedPinAttempts(0);
-                admin.setLockedUntil(now.plus(Duration.ofMinutes(props.getAdmin().getPinLockMinutes())));
-                adminRepository.save(admin);
-                log.warn("Admin {} locked after {} wrong PIN attempts (ip {})", admin.getEmail(), maxAttempts, ip);
-                throw locked(admin.getLockedUntil());
-            }
+            int attempts = effectiveAttempts(admin) + 1;
+            long lockMins = pinLockMinutesForAttempts(attempts);
+            Instant lockedUntil = lockMins > 0 ? now.plus(Duration.ofMinutes(lockMins)) : null;
             admin.setFailedPinAttempts(attempts);
+            admin.setLockedUntil(lockedUntil);
             adminRepository.save(admin);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_PIN", "Wrong PIN",
-                    Map.of("remainingAttempts", maxAttempts - attempts));
+            pinLockCache.put(admin.getId(), new PinLockState(attempts, lockedUntil));
+            loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, false, now));
+            if (lockMins > 0) {
+                log.warn("Admin {} silently locked for {} min after {} wrong PIN attempts (until {}, ip {})",
+                        admin.getEmail(), lockMins, attempts, lockedUntil, ip);
+            }
+            // Do not expose remaining attempts or lock duration on frontend
+            throw ApiException.unauthorized("INVALID_PIN", "Wrong PIN");
         }
 
-        admin.setFailedPinAttempts(0);
-        admin.setLockedUntil(null);
+        clearPinLock(admin);
         adminRepository.save(admin);
         loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, true, now));
-        return issueTokens(admin, now);
+
+        if (telegramApi != null) {
+            return issueOtpChallenge(admin, now, "Admin Login OTP");
+        }
+        return new PinChallenge(null, null, 0, false, false, issueTokens(admin, now));
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -151,39 +158,113 @@ public class AuthService {
         Admin admin = adminRepository.findByIdForUpdate(claims.adminId())
                 .orElseThrow(() -> ApiException.unauthorized("OTP_SESSION_EXPIRED", "Please sign in again"));
 
-        int maxAttempts = props.getAdmin().getPinMaxAttempts();
-        if (admin.isLocked(now)) {
+        if (isSilentlyLocked(admin, now)) {
             loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, false, now));
-            throw locked(admin.getLockedUntil());
+            throw ApiException.unauthorized("INVALID_OTP", "Wrong OTP code");
         }
         if (admin.getOtpHash() == null || admin.getOtpExpiresAt() == null || !admin.getOtpExpiresAt().isAfter(now)) {
             throw ApiException.unauthorized("OTP_EXPIRED", "OTP expired, please sign in again");
         }
         if (!passwordEncoder.matches(otp, admin.getOtpHash())) {
-            int attempts = admin.getFailedPinAttempts() + 1;
-            loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, false, now));
-            if (attempts >= maxAttempts) {
-                admin.setFailedPinAttempts(0);
-                admin.setLockedUntil(now.plus(Duration.ofMinutes(props.getAdmin().getPinLockMinutes())));
+            int attempts = effectiveAttempts(admin) + 1;
+            long lockMins = pinLockMinutesForAttempts(attempts);
+            Instant lockedUntil = lockMins > 0 ? now.plus(Duration.ofMinutes(lockMins)) : null;
+            admin.setFailedPinAttempts(attempts);
+            admin.setLockedUntil(lockedUntil);
+            if (lockMins > 0) {
                 admin.setOtpHash(null);
                 admin.setOtpExpiresAt(null);
-                adminRepository.save(admin);
-                log.warn("Admin {} locked after {} wrong OTP attempts (ip {})", admin.getEmail(), maxAttempts, ip);
-                throw locked(admin.getLockedUntil());
+                log.warn("Admin {} silently locked for {} min after {} wrong OTP attempts (until {}, ip {})",
+                        admin.getEmail(), lockMins, attempts, lockedUntil, ip);
             }
-            admin.setFailedPinAttempts(attempts);
             adminRepository.save(admin);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_OTP", "Wrong OTP code",
-                    Map.of("remainingAttempts", maxAttempts - attempts));
+            pinLockCache.put(admin.getId(), new PinLockState(attempts, lockedUntil));
+            loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, false, now));
+            throw ApiException.unauthorized("INVALID_OTP", "Wrong OTP code");
         }
 
-        admin.setFailedPinAttempts(0);
-        admin.setLockedUntil(null);
+        clearPinLock(admin);
         admin.setOtpHash(null);
         admin.setOtpExpiresAt(null);
         adminRepository.save(admin);
         loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, true, now));
         return issueTokens(admin, now);
+    }
+
+    /** Progressive lockout schedule: 3 -> 3m, 4 -> 5m, 5 -> 15m, 6 -> 30m, 7+ -> x2 each (capped at 24h). */
+    static long pinLockMinutesForAttempts(int attempts) {
+        if (attempts < 3) return 0;
+        return switch (attempts) {
+            case 3 -> 3;
+            case 4 -> 5;
+            case 5 -> 15;
+            case 6 -> 30;
+            default -> Math.min(MAX_LOCK_MINUTES, 30L << Math.min(attempts - 6, 10));
+        };
+    }
+
+    private int effectiveAttempts(Admin admin) {
+        PinLockState cached = pinLockCache.get(admin.getId());
+        return cached == null ? admin.getFailedPinAttempts() : Math.max(admin.getFailedPinAttempts(), cached.attempts());
+    }
+
+    private boolean isSilentlyLocked(Admin admin, Instant now) {
+        if (admin.isLocked(now)) return true;
+        PinLockState cached = pinLockCache.get(admin.getId());
+        return cached != null && cached.lockedUntil() != null && cached.lockedUntil().isAfter(now);
+    }
+
+    private void clearPinLock(Admin admin) {
+        admin.setFailedPinAttempts(0);
+        admin.setLockedUntil(null);
+        pinLockCache.remove(admin.getId());
+    }
+
+    /**
+     * Requests a fresh 6-digit Telegram OTP ONLY after the previous 5-minute OTP has expired.
+     * While the current OTP is still valid, rejects the request so valid codes are never overwritten or spammed.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public PinChallenge resendOtp(String otpToken, String ip) {
+        Instant now = clock.instant();
+        var claims = jwtService.verify(otpToken, JwtService.TYPE_OTP_PENDING)
+                .orElseThrow(() -> ApiException.unauthorized("OTP_SESSION_EXPIRED",
+                        "Your verification session expired, please sign in again"));
+        Admin admin = adminRepository.findByIdForUpdate(claims.adminId())
+                .orElseThrow(() -> ApiException.unauthorized("OTP_SESSION_EXPIRED", "Please sign in again"));
+
+        if (isSilentlyLocked(admin, now)) {
+            loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, false, now));
+            throw ApiException.unauthorized("OTP_SESSION_EXPIRED", "Your verification session expired, please sign in again");
+        }
+
+        if (admin.getOtpHash() != null && admin.getOtpExpiresAt() != null && admin.getOtpExpiresAt().isAfter(now)) {
+            long remainingSeconds = Math.max(1, Duration.between(now, admin.getOtpExpiresAt()).getSeconds());
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "OTP_STILL_VALID",
+                    "Current OTP is still valid. Please wait until it expires before requesting a new one.",
+                    Map.of("retryAfterSeconds", remainingSeconds, "expiresAt", admin.getOtpExpiresAt().toString()));
+        }
+
+        String title = admin.isMustChangePassword() ? "Admin First-Login OTP" : "Admin Login OTP";
+        return issueOtpChallenge(admin, now, title);
+    }
+
+    private PinChallenge issueOtpChallenge(Admin admin, Instant now, String title) {
+        Instant expiresAt;
+        // Reuse existing unexpired 5-minute OTP instead of overwriting or spamming Telegram
+        if (admin.getOtpHash() != null && admin.getOtpExpiresAt() != null && admin.getOtpExpiresAt().isAfter(now)) {
+            expiresAt = admin.getOtpExpiresAt();
+        } else {
+            String otp = String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
+            expiresAt = now.plus(OTP_TTL);
+            admin.setOtpHash(passwordEncoder.encode(otp));
+            admin.setOtpExpiresAt(expiresAt);
+            adminRepository.save(admin);
+            sendOtpToTelegram(admin.getEmail(), otp, title);
+        }
+        String token = jwtService.issue(admin.getId(), admin.getEmail(), JwtService.TYPE_OTP_PENDING,
+                admin.getTokenVersion());
+        return new PinChallenge(token, expiresAt, 6, false, true, null);
     }
 
     @Transactional
@@ -199,7 +280,7 @@ public class AuthService {
         return new AdminInfo(admin.getId(), admin.getEmail(), admin.getName(), false, true);
     }
 
-    private void sendOtpToTelegram(String email, String otp) {
+    private void sendOtpToTelegram(String email, String otp, String title) {
         if (telegramApi == null || !telegramApi.hasToken()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "TELEGRAM_NOT_CONFIGURED",
                     "Telegram bot is not configured to deliver OTP");
@@ -209,7 +290,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "TELEGRAM_OWNERS_EMPTY",
                     "TELEGRAM_OWNER_CHAT_IDS is empty; cannot send OTP");
         }
-        String text = "🔐 <b>Admin First-Login OTP</b>\n\nAccount: <code>" + email + "</code>\n"
+        String text = "🔐 <b>" + title + "</b>\n\nAccount: <code>" + email + "</code>\n"
                 + "Code: <code>" + otp + "</code>\n\nExpires in 5 minutes.";
         int sent = 0;
         for (Long chatId : owners) {

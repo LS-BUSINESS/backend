@@ -64,7 +64,8 @@ public class JwtService {
         Duration ttl = switch (type) {
             case TYPE_ACCESS -> cfg.getAccessTtl();
             case TYPE_REFRESH -> cfg.getRefreshTtl();
-            case TYPE_PIN_PENDING, TYPE_OTP_PENDING -> cfg.getPinPendingTtl();
+            case TYPE_OTP_PENDING -> Duration.ofMinutes(15);
+            case TYPE_PIN_PENDING -> cfg.getPinPendingTtl();
             default -> throw new IllegalArgumentException("Unknown token type " + type);
         };
         Instant now = Instant.now();

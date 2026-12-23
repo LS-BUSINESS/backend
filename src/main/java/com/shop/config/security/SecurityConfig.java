@@ -27,6 +27,7 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
+    private final RateLimitFilter rateLimitFilter;
     private final AppProperties props;
     private final ObjectMapper objectMapper;
 
@@ -35,10 +36,18 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder(10);
     }
 
-    /** The JWT filter runs inside the security chain only, not as a plain servlet filter. */
+    /** The JWT and rate-limit filters run inside the security chain only, not as plain servlet filters. */
     @Bean
     public org.springframework.boot.web.servlet.FilterRegistrationBean<JwtAuthFilter> jwtFilterRegistration(
             JwtAuthFilter filter) {
+        var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration(
+            RateLimitFilter filter) {
         var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;
@@ -56,7 +65,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/admin/auth/login", "/api/admin/auth/verify-pin",
-                                "/api/admin/auth/verify-otp", "/api/admin/auth/refresh").permitAll()
+                                "/api/admin/auth/verify-otp", "/api/admin/auth/resend-otp",
+                                "/api/admin/auth/refresh").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().permitAll())
                 .exceptionHandling(e -> e
@@ -65,6 +75,7 @@ public class SecurityConfig {
                         .accessDeniedHandler((req, res, ex) -> writeError(res, 403, "FORBIDDEN",
                                 "Access denied", req.getRequestURI())))
                 .headers(h -> h.frameOptions(f -> f.deny()))
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
@@ -82,8 +93,8 @@ public class SecurityConfig {
         cfg.setAllowedOrigins(props.corsOriginList());
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cfg.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With"));
-        cfg.setExposedHeaders(List.of("Content-Disposition"));
-        cfg.setAllowCredentials(false);
+        cfg.setExposedHeaders(List.of("Content-Disposition", "X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"));
+        cfg.setAllowCredentials(true);
         cfg.setMaxAge(Duration.ofHours(1));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", cfg);
