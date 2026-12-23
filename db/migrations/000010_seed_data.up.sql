@@ -28,9 +28,10 @@ INSERT INTO categories (name, slug, sort_order) VALUES
     ('Makeup',             'makeup',          7)
 ON CONFLICT (slug) DO NOTHING;
 
-INSERT INTO products (category_id, name, brand, description, how_to_use,
+INSERT INTO products (category_id, name, brand, description, how_to_use, images,
                       retail_price, sale_price, units_per_box, moq, stock, featured)
 SELECT c.id, v.name, v.brand, v.description, v.how_to_use,
+       '["/demo-products/bottle-front.svg","/demo-products/bottle-texture.svg","/demo-products/bottle-routine.svg","/demo-products/bottle-box.svg"]'::jsonb,
        v.retail_price::numeric(12,2), v.sale_price::numeric(12,2),
        v.units_per_box, v.moq, v.stock, v.featured
 FROM (VALUES
