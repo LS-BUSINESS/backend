@@ -80,14 +80,18 @@ public enum SettingField {
     UI_SIDE_BANNER_RIGHT_LINK("ui.sideBannerRightLink", Section.APPEARANCE, Type.LINK,
             AppProperties::getSideBannerRightLink, AppProperties::setSideBannerRightLink),
     UI_SIDE_BANNER_RIGHT_2_LINK("ui.sideBannerRight2Link", Section.APPEARANCE, Type.LINK,
-            AppProperties::getSideBannerRight2Link, AppProperties::setSideBannerRight2Link);
+            AppProperties::getSideBannerRight2Link, AppProperties::setSideBannerRight2Link),
+    UI_SIDE_BANNER_LEFT_ITEMS("ui.sideBannerLeftItems", Section.APPEARANCE, Type.JSON_ARRAY,
+            AppProperties::getSideBannerLeftItems, AppProperties::setSideBannerLeftItems),
+    UI_SIDE_BANNER_RIGHT_ITEMS("ui.sideBannerRightItems", Section.APPEARANCE, Type.JSON_ARRAY,
+            AppProperties::getSideBannerRightItems, AppProperties::setSideBannerRightItems);
 
     public enum Section {
         CONTACT, SOCIAL, TELEGRAM, PAYMENT, APPEARANCE
     }
 
     public enum Type {
-        TEXT, URL, LINK, USERNAME, CHAT_ID, CHAT_IDS, BAKONG_ACCOUNT, BOOLEAN, INTERVAL, BOT_TOKEN, API_TOKEN, OBJECT_KEY, UI_TEMPLATE, LOCAL_DATETIME;
+        TEXT, URL, LINK, USERNAME, CHAT_ID, CHAT_IDS, BAKONG_ACCOUNT, BOOLEAN, INTERVAL, BOT_TOKEN, API_TOKEN, OBJECT_KEY, UI_TEMPLATE, LOCAL_DATETIME, JSON_ARRAY;
 
         public boolean secret() {
             return this == BOT_TOKEN || this == API_TOKEN;
@@ -207,6 +211,14 @@ public enum SettingField {
             case LOCAL_DATETIME -> {
                 if (!v.isEmpty() && !v.matches("\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2})?)?")) {
                     throw invalid("must be YYYY-MM-DD or YYYY-MM-DDTHH:mm (Asia/Phnom_Penh)");
+                }
+            }
+            case JSON_ARRAY -> {
+                if (v.length() > 16000) {
+                    throw invalid("is too large");
+                }
+                if (!v.isEmpty() && (!v.startsWith("[") || !v.endsWith("]"))) {
+                    throw invalid("must be a JSON array");
                 }
             }
         }

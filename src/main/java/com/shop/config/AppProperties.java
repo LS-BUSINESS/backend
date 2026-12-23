@@ -40,6 +40,10 @@ public class AppProperties {
     private String sideBannerRightLink;
     /** Optional click link URL for the right side poster #2. */
     private String sideBannerRight2Link;
+    /** Dynamic JSON array of left side posters: [{"imageUrl":"/uploads/...","link":"/products"}]. */
+    private String sideBannerLeftItems;
+    /** Dynamic JSON array of right side posters: [{"imageUrl":"/uploads/...","link":"/products"}]. */
+    private String sideBannerRightItems;
 
     private Contact contact = new Contact();
     private Order order = new Order();
