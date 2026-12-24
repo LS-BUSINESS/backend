@@ -54,7 +54,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class})
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex, HttpServletRequest req) {
-        String msg = ex instanceof HttpMessageNotReadableException ? "Malformed request body" : ex.getMessage();
+        String msg;
+        if (ex instanceof HttpMessageNotReadableException) {
+            msg = "Malformed request body";
+        } else if (ex instanceof MissingServletRequestParameterException) {
+            msg = "Missing required request parameter";
+        } else {
+            msg = "Invalid request parameter";
+        }
         return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", msg, req, null);
     }
 
@@ -82,13 +89,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorResponse> handleMethod(HttpRequestMethodNotSupportedException ex, HttpServletRequest req) {
-        return build(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", ex.getMessage(), req, null);
+        return build(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "Method not allowed", req, null);
     }
 
     @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ErrorResponse> handleMediaType(org.springframework.web.HttpMediaTypeNotSupportedException ex,
                                                          HttpServletRequest req) {
-        return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", ex.getMessage(), req, null);
+        return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "Unsupported media type", req, null);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
