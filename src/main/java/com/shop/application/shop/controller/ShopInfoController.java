@@ -47,6 +47,7 @@ public class ShopInfoController {
                            String sideBannerRight2Url,
                            String sideBannerLeftLink, String sideBannerRightLink, String sideBannerRight2Link,
                            List<SideBannerItem> sideBannerLeftItems, List<SideBannerItem> sideBannerRightItems,
+                           boolean buyEnabled,
                            BigDecimal wholesaleMinOrder, int orderTtlMinutes) {
     }
 
@@ -87,6 +88,7 @@ public class ShopInfoController {
                 props.isSideBannersEnabled(), leftUrl, rightUrl, right2Url,
                 props.getSideBannerLeftLink(), props.getSideBannerRightLink(), props.getSideBannerRight2Link(),
                 leftItems, rightItems,
+                props.isBuyEnabled(),
                 props.getOrder().getWholesaleMinOrder(),
                 props.getOrder().getTtlMinutes());
     }

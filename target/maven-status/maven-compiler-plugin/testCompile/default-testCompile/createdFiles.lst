@@ -3,6 +3,4 @@ com/shop/application/order/service/PricingCalculatorTest.class
 com/shop/common/CircuitBreakerTest$1.class
 com/shop/application/payment/service/KhqrServiceTest.class
 com/shop/application/order/service/OrderStatusTransitionTest.class
-com/shop/application/auth/service/AuthServicePinLockoutTest$1.class
 com/shop/common/CircuitBreakerTest.class
-com/shop/application/auth/service/AuthServicePinLockoutTest.class

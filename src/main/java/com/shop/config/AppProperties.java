@@ -44,6 +44,10 @@ public class AppProperties {
     private String sideBannerLeftItems;
     /** Dynamic JSON array of right side posters: [{"imageUrl":"/uploads/...","link":"/products"}]. */
     private String sideBannerRightItems;
+    /** Whether storefront buy / add-to-cart / checkout actions are enabled (default: true). */
+    private boolean buyEnabled = true;
+    /** Comma-separated list of IPs blocked from accessing /api/admin/** (persisted in app_settings). */
+    private String blockedAdminIps = "";
 
     private Contact contact = new Contact();
     private Order order = new Order();

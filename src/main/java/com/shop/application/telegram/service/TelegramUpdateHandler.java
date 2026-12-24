@@ -1,6 +1,7 @@
 package com.shop.application.telegram.service;
 
 import com.shop.application.auth.service.AdminPortalTokenService;
+import com.shop.application.auth.service.AdminSecurityGuardService;
 import com.shop.application.telegram.repository.TelegramUpdateStore;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -46,6 +47,7 @@ public class TelegramUpdateHandler {
     private final StatsService statsService;
     private final BakongPaymentChecker bakongChecker;
     private final AdminPortalTokenService portalTokens;
+    private final AdminSecurityGuardService securityGuard;
     private final AppProperties props;
     private final Clock clock;
 
@@ -54,7 +56,8 @@ public class TelegramUpdateHandler {
             TelegramOrderNotifier notifier, OrderPaymentService paymentService,
             OrderRepository orderRepository, OrderService orderService,
             StatsService statsService, BakongPaymentChecker bakongChecker,
-            AdminPortalTokenService portalTokens, AppProperties props, Clock clock) {
+            AdminPortalTokenService portalTokens, AdminSecurityGuardService securityGuard,
+            AppProperties props, Clock clock) {
         this.api = api;
         this.msg = msg;
         this.store = store;
@@ -65,6 +68,7 @@ public class TelegramUpdateHandler {
         this.statsService = statsService;
         this.bakongChecker = bakongChecker;
         this.portalTokens = portalTokens;
+        this.securityGuard = securityGuard;
         this.props = props;
         this.clock = clock;
     }
@@ -76,7 +80,7 @@ public class TelegramUpdateHandler {
             StatsService statsService, BakongPaymentChecker bakongChecker,
             AppProperties props, Clock clock) {
         this(api, msg, store, notifier, paymentService, orderRepository, orderService, statsService,
-                bakongChecker, new AdminPortalTokenService(props, clock), props, clock);
+                bakongChecker, new AdminPortalTokenService(props, clock), null, props, clock);
     }
 
     /**
@@ -172,6 +176,45 @@ public class TelegramUpdateHandler {
                                 kb);
                     } else {
                         api.sendMessage(chatId, msg.notAllowed(), null);
+                    }
+                }
+                case "/logoutall" -> {
+                    if (!owner(fromId, chatId)) {
+                        api.sendMessage(chatId, msg.notAllowed(), null);
+                        break;
+                    }
+                    if (securityGuard != null) {
+                        securityGuard.forceLogoutAll("Telegram /logoutall", ownerName(from));
+                        api.sendMessage(chatId, "🔒 <b>All admin sessions have been logged out.</b>", null);
+                    }
+                }
+                case "/blocked" -> {
+                    if (!owner(fromId, chatId)) {
+                        api.sendMessage(chatId, msg.notAllowed(), null);
+                        break;
+                    }
+                    if (securityGuard != null) {
+                        List<String> ips = securityGuard.listBlockedIps();
+                        String body = ips.isEmpty()
+                                ? "✅ No blocked admin IPs."
+                                : "🚫 <b>Blocked Admin IPs:</b>\n" + String.join("\n", ips.stream().map(i -> "• <code>" + i + "</code>").toList())
+                                        + "\n\nUnblock with <code>/unblock &lt;ip&gt;</code>";
+                        api.sendMessage(chatId, body, null);
+                    }
+                }
+                case "/unblock" -> {
+                    if (!owner(fromId, chatId)) {
+                        api.sendMessage(chatId, msg.notAllowed(), null);
+                        break;
+                    }
+                    if (securityGuard != null) {
+                        if (arg.isEmpty()) {
+                            api.sendMessage(chatId, "Usage: <code>/unblock 1.2.3.4</code>", null);
+                        } else if (securityGuard.unblockIp(arg, ownerName(from))) {
+                            api.sendMessage(chatId, "✅ Unblocked IP <code>" + arg + "</code>.", null);
+                        } else {
+                            api.sendMessage(chatId, "ℹ️ IP <code>" + arg + "</code> was not in the blocklist.", null);
+                        }
                     }
                 }
                 case "/help" -> api.sendMessage(chatId, msg.help(), null);
@@ -388,6 +431,64 @@ public class TelegramUpdateHandler {
                     Long stored = order.ownerAlertRefs().get(chatId);
                     if (stored == null || stored != messageId) {
                         updatePressedMessage(chatId, messageId, updated.getId(), confirm, ownerName);
+                    }
+                }
+                case "adm_ok", "adm_no" -> {
+                    if (!owner(fromId, chatId)) {
+                        answer = msg.notAllowed();
+                        alert = true;
+                        break;
+                    }
+                    if (securityGuard == null) {
+                        answer = "⚠️ Security service unavailable";
+                        alert = true;
+                        break;
+                    }
+                    boolean approve = action.equals("adm_ok");
+                    String actor = ownerName(from);
+                    var decided = securityGuard.decideApproval(orderNumber, approve, actor);
+                    if (decided == null || decided.status() == AdminSecurityGuardService.ApprovalStatus.EXPIRED) {
+                        answer = "⌛ Login approval request expired";
+                        alert = true;
+                    } else if (approve) {
+                        answer = "✅ Login approved";
+                        api.editMessageText(chatId, messageId,
+                                "✅ <b>Admin Login Approved</b>\n\nAccount: <code>" + decided.email()
+                                        + "</code>\nIP: <code>" + decided.ip() + "</code>\nApproved by: " + actor,
+                                null);
+                    } else {
+                        answer = "🚫 Login denied & IP blocked";
+                        api.editMessageText(chatId, messageId,
+                                "🚫 <b>Admin Login Denied &amp; IP Blocked</b>\n\nAccount: <code>" + decided.email()
+                                        + "</code>\nBlocked IP: <code>" + decided.ip() + "</code>\nAction by: " + actor,
+                                null);
+                    }
+                }
+                case "sec_lo", "sec_blk" -> {
+                    if (!owner(fromId, chatId)) {
+                        answer = msg.notAllowed();
+                        alert = true;
+                        break;
+                    }
+                    if (securityGuard == null) {
+                        answer = "⚠️ Security service unavailable";
+                        alert = true;
+                        break;
+                    }
+                    String actor = ownerName(from);
+                    securityGuard.forceLogoutAll("Telegram security alert action", actor);
+                    if (action.equals("sec_blk") && !orderNumber.isBlank() && !"unknown".equals(orderNumber)) {
+                        securityGuard.blockIp(orderNumber, "Blocked from Telegram jailbreak alert", actor);
+                        answer = "🚫 Logged out all & blocked " + orderNumber;
+                        api.editMessageText(chatId, messageId,
+                                "🚫 <b>Force Logout &amp; IP Blocked</b>\n\nAll admin sessions revoked.\nBlocked IP: <code>"
+                                        + orderNumber + "</code>\nAction by: " + actor,
+                                null);
+                    } else {
+                        answer = "🔒 All admin sessions logged out";
+                        api.editMessageText(chatId, messageId,
+                                "🔒 <b>Force Logout Executed</b>\n\nAll admin sessions revoked.\nAction by: " + actor,
+                                null);
                     }
                 }
                 default -> answer = null;

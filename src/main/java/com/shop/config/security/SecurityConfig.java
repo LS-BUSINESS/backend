@@ -66,6 +66,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/admin/auth/login", "/api/admin/auth/verify-pin",
                                 "/api/admin/auth/verify-otp", "/api/admin/auth/resend-otp",
+                                "/api/admin/auth/approval-status",
                                 "/api/admin/auth/refresh").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().permitAll())

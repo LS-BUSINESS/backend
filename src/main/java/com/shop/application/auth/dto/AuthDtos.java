@@ -41,6 +41,17 @@ public final class AuthDtos {
     public record ResendOtpRequest(@NotBlank String pinToken) {
     }
 
+    /** Returned by /verify-otp: either requires final Telegram owner approval or contains final tokens. */
+    public record OtpVerifyResult(boolean requiresApproval, String approvalToken, String requestId,
+                                  Instant expiresAt, TokenPair tokens) {
+    }
+
+    public record ApprovalStatusRequest(@NotBlank String approvalToken, @NotBlank String requestId) {
+    }
+
+    public record ApprovalStatusResponse(String status, TokenPair tokens) {
+    }
+
     public record CompleteSetupRequest(
             @NotBlank @Size(min = 8, max = 100, message = "Password must be 8-100 characters") String newPassword,
             @NotBlank @Pattern(regexp = "\\d{4}", message = "PIN must be 4 digits") String newPin) {

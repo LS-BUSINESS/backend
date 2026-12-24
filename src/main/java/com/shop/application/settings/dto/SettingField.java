@@ -84,10 +84,15 @@ public enum SettingField {
     UI_SIDE_BANNER_LEFT_ITEMS("ui.sideBannerLeftItems", Section.APPEARANCE, Type.JSON_ARRAY,
             AppProperties::getSideBannerLeftItems, AppProperties::setSideBannerLeftItems),
     UI_SIDE_BANNER_RIGHT_ITEMS("ui.sideBannerRightItems", Section.APPEARANCE, Type.JSON_ARRAY,
-            AppProperties::getSideBannerRightItems, AppProperties::setSideBannerRightItems);
+            AppProperties::getSideBannerRightItems, AppProperties::setSideBannerRightItems),
+    SHOP_BUY_ENABLED("shop.buyEnabled", Section.PAYMENT, Type.BOOLEAN,
+            p -> String.valueOf(p.isBuyEnabled()),
+            (p, v) -> p.setBuyEnabled(Boolean.parseBoolean(v))),
+    SECURITY_BLOCKED_IPS("security.blockedIps", Section.SECURITY, Type.TEXT,
+            AppProperties::getBlockedAdminIps, AppProperties::setBlockedAdminIps);
 
     public enum Section {
-        CONTACT, SOCIAL, TELEGRAM, PAYMENT, APPEARANCE
+        CONTACT, SOCIAL, TELEGRAM, PAYMENT, APPEARANCE, SECURITY
     }
 
     public enum Type {

@@ -4,10 +4,13 @@ import com.shop.application.auth.dto.AuthDtos;
 import com.shop.application.auth.entity.Admin;
 import com.shop.application.auth.service.AuthService;
 
+import com.shop.application.auth.dto.AuthDtos.ApprovalStatusRequest;
+import com.shop.application.auth.dto.AuthDtos.ApprovalStatusResponse;
 import com.shop.application.auth.dto.AuthDtos.ChangePasswordRequest;
 import com.shop.application.auth.dto.AuthDtos.ChangePinRequest;
 import com.shop.application.auth.dto.AuthDtos.CompleteSetupRequest;
 import com.shop.application.auth.dto.AuthDtos.LoginRequest;
+import com.shop.application.auth.dto.AuthDtos.OtpVerifyResult;
 import com.shop.application.auth.dto.AuthDtos.PinChallenge;
 import com.shop.application.auth.dto.AuthDtos.RefreshRequest;
 import com.shop.application.auth.dto.AuthDtos.ResendOtpRequest;
@@ -79,14 +82,28 @@ public class AuthController {
         return challenge;
     }
 
-    @Operation(summary = "Step 3: verify 6-digit Telegram OTP -> access + refresh tokens")
+    @Operation(summary = "Step 3: verify 6-digit Telegram OTP -> final Telegram owner approval (or tokens if Telegram disabled)")
     @PostMapping("/verify-otp")
-    public TokenPair verifyOtp(@Valid @RequestBody VerifyOtpRequest req, HttpServletRequest http, HttpServletResponse res) {
+    public OtpVerifyResult verifyOtp(@Valid @RequestBody VerifyOtpRequest req, HttpServletRequest http, HttpServletResponse res) {
         String ip = ClientIp.of(http);
         rateLimit.check(Limit.PIN, ip);
-        TokenPair tokens = authService.verifyOtp(req.pinToken(), req.otp(), ip);
-        setRefreshCookie(res, tokens, http);
-        return tokens;
+        OtpVerifyResult result = authService.verifyOtpWithApproval(req.pinToken(), req.otp(), ip);
+        if (result.tokens() != null) {
+            setRefreshCookie(res, result.tokens(), http);
+        }
+        return result;
+    }
+
+    @Operation(summary = "Step 4: poll final Telegram owner approval status -> issues tokens once approved")
+    @PostMapping("/approval-status")
+    public ApprovalStatusResponse approvalStatus(@Valid @RequestBody ApprovalStatusRequest req,
+                                                 HttpServletRequest http, HttpServletResponse res) {
+        String ip = ClientIp.of(http);
+        ApprovalStatusResponse result = authService.checkApprovalStatus(req.approvalToken(), req.requestId(), ip);
+        if (result.tokens() != null) {
+            setRefreshCookie(res, result.tokens(), http);
+        }
+        return result;
     }
 
     @Operation(summary = "Request a fresh 6-digit Telegram OTP after the current 5-minute OTP expires")
@@ -115,7 +132,7 @@ public class AuthController {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw ApiException.unauthorized("REFRESH_INVALID", "Session expired, please sign in");
         }
-        TokenPair tokens = authService.refresh(refreshToken);
+        TokenPair tokens = authService.refresh(refreshToken, ClientIp.of(http));
         setRefreshCookie(res, tokens, http);
         return tokens;
     }

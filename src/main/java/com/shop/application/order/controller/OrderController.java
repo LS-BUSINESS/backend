@@ -4,7 +4,9 @@ import com.shop.application.order.service.OrderPaymentService;
 import com.shop.application.order.service.OrderService;
 import com.shop.application.order.service.PricingService;
 
+import com.shop.common.ApiException;
 import com.shop.common.ClientIp;
+import com.shop.config.AppProperties;
 import com.shop.application.order.dto.OrderDtos.CreateOrderRequest;
 import com.shop.application.order.dto.OrderDtos.CreateOrderResponse;
 import com.shop.application.order.dto.OrderDtos.OrderStatusDto;
@@ -36,6 +38,7 @@ public class OrderController {
     private final OrderService orderService;
     private final OrderPaymentService paymentService;
     private final RateLimitService rateLimit;
+    private final AppProperties props;
 
     @Operation(summary = "Server-side prices: tier applied, MOQ / stock / minimum order errors, totals")
     @PostMapping("/api/cart/price-check")
@@ -48,6 +51,10 @@ public class OrderController {
     @PostMapping("/api/orders")
     @ResponseStatus(HttpStatus.CREATED)
     public CreateOrderResponse create(@Valid @RequestBody CreateOrderRequest req, HttpServletRequest http) {
+        if (!props.isBuyEnabled()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PURCHASING_DISABLED",
+                    "Purchasing is temporarily disabled by the store owner");
+        }
         rateLimit.check(Limit.ORDER_CREATE, ClientIp.of(http));
         return orderService.create(req);
     }

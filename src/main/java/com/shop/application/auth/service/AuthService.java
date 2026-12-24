@@ -7,6 +7,8 @@ import com.shop.application.auth.repository.AdminRepository;
 import com.shop.application.auth.repository.LoginLogRepository;
 
 import com.shop.application.auth.dto.AuthDtos.AdminInfo;
+import com.shop.application.auth.dto.AuthDtos.ApprovalStatusResponse;
+import com.shop.application.auth.dto.AuthDtos.OtpVerifyResult;
 import com.shop.application.auth.dto.AuthDtos.PinChallenge;
 import com.shop.application.auth.dto.AuthDtos.TokenPair;
 import com.shop.application.telegram.service.TelegramApi;
@@ -56,26 +58,35 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final TelegramApi telegramApi;
+    private final AdminSecurityGuardService securityGuard;
     private final AppProperties props;
     private final Clock clock;
 
     @Autowired
     public AuthService(AdminRepository adminRepository, LoginLogRepository loginLogRepository,
                        PasswordEncoder passwordEncoder, JwtService jwtService, TelegramApi telegramApi,
-                       AppProperties props, Clock clock) {
+                       AdminSecurityGuardService securityGuard, AppProperties props, Clock clock) {
         this.adminRepository = adminRepository;
         this.loginLogRepository = loginLogRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.telegramApi = telegramApi;
+        this.securityGuard = securityGuard;
         this.props = props;
         this.clock = clock;
     }
 
-    /** Backwards-compatible constructor for unit tests without TelegramApi. */
+    /** Backwards-compatible constructor for unit tests without SecurityGuard. */
+    AuthService(AdminRepository adminRepository, LoginLogRepository loginLogRepository,
+                PasswordEncoder passwordEncoder, JwtService jwtService, TelegramApi telegramApi,
+                AppProperties props, Clock clock) {
+        this(adminRepository, loginLogRepository, passwordEncoder, jwtService, telegramApi, null, props, clock);
+    }
+
+    /** Backwards-compatible constructor for unit tests without TelegramApi / SecurityGuard. */
     AuthService(AdminRepository adminRepository, LoginLogRepository loginLogRepository,
                 PasswordEncoder passwordEncoder, JwtService jwtService, AppProperties props, Clock clock) {
-        this(adminRepository, loginLogRepository, passwordEncoder, jwtService, null, props, clock);
+        this(adminRepository, loginLogRepository, passwordEncoder, jwtService, null, null, props, clock);
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -151,6 +162,48 @@ public class AuthService {
 
     @Transactional(noRollbackFor = ApiException.class)
     public TokenPair verifyOtp(String otpToken, String otp, String ip) {
+        Admin admin = verifyOtpInternal(otpToken, otp, ip);
+        return issueTokens(admin, clock.instant(), true, ip);
+    }
+
+    /**
+     * Step 3 -> Step 4: verifies the 6-digit Telegram OTP. When Telegram owner approval is configured,
+     * sends a final Approve / Deny & Block IP request to Telegram and waits for owner confirmation.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public OtpVerifyResult verifyOtpWithApproval(String otpToken, String otp, String ip) {
+        Admin admin = verifyOtpInternal(otpToken, otp, ip);
+        Instant now = clock.instant();
+        if (securityGuard != null && securityGuard.isTelegramApprovalAvailable()) {
+            var req = securityGuard.createApprovalRequest(admin, ip);
+            String approvalToken = jwtService.issue(admin.getId(), admin.getEmail(),
+                    JwtService.TYPE_APPROVAL_PENDING, admin.getTokenVersion(), false, ip);
+            return new OtpVerifyResult(true, approvalToken, req.requestId(), req.expiresAt(), null);
+        }
+        return new OtpVerifyResult(false, null, null, null, issueTokens(admin, now, true, ip));
+    }
+
+    @Transactional(readOnly = true)
+    public ApprovalStatusResponse checkApprovalStatus(String approvalToken, String requestId, String ip) {
+        var claims = jwtService.verify(approvalToken, JwtService.TYPE_APPROVAL_PENDING)
+                .orElseThrow(() -> ApiException.unauthorized("APPROVAL_EXPIRED",
+                        "Approval session expired, please sign in again"));
+        if (securityGuard == null) {
+            throw ApiException.unauthorized("APPROVAL_EXPIRED", "Approval session expired");
+        }
+        var status = securityGuard.checkAndConsume(requestId, claims.adminId(), ip);
+        if (status != AdminSecurityGuardService.ApprovalStatus.APPROVED) {
+            return new ApprovalStatusResponse(status.name(), null);
+        }
+        Admin admin = adminRepository.findById(claims.adminId())
+                .orElseThrow(() -> ApiException.unauthorized("APPROVAL_EXPIRED", "Account not found"));
+        if (admin.getTokenVersion() != claims.tokenVersion()) {
+            return new ApprovalStatusResponse(AdminSecurityGuardService.ApprovalStatus.EXPIRED.name(), null);
+        }
+        return new ApprovalStatusResponse(status.name(), issueTokens(admin, clock.instant(), true, ip));
+    }
+
+    private Admin verifyOtpInternal(String otpToken, String otp, String ip) {
         Instant now = clock.instant();
         var claims = jwtService.verify(otpToken, JwtService.TYPE_OTP_PENDING)
                 .orElseThrow(() -> ApiException.unauthorized("OTP_SESSION_EXPIRED",
@@ -188,7 +241,7 @@ public class AuthService {
         admin.setOtpExpiresAt(null);
         adminRepository.save(admin);
         loginLogRepository.save(LoginLog.of(admin.getId(), admin.getEmail(), ip, LoginLog.Step.PIN, true, now));
-        return issueTokens(admin, now);
+        return admin;
     }
 
     /** Progressive lockout schedule: 3 -> 3m, 4 -> 5m, 5 -> 15m, 6 -> 30m, 7+ -> x2 each (capped at 24h). */
@@ -304,6 +357,11 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public TokenPair refresh(String refreshToken) {
+        return refresh(refreshToken, null);
+    }
+
+    @Transactional(readOnly = true)
+    public TokenPair refresh(String refreshToken, String ip) {
         var claims = jwtService.verify(refreshToken, JwtService.TYPE_REFRESH)
                 .orElseThrow(() -> ApiException.unauthorized("REFRESH_INVALID", "Session expired, please sign in"));
         Admin admin = adminRepository.findById(claims.adminId())
@@ -311,13 +369,24 @@ public class AuthService {
         if (admin.getTokenVersion() != claims.tokenVersion() || admin.isLocked(clock.instant())) {
             throw ApiException.unauthorized("REFRESH_INVALID", "Session expired, please sign in");
         }
-        return issueTokens(admin, clock.instant());
+        if (!claims.approved()) {
+            if (securityGuard != null) {
+                securityGuard.reportUnapprovedAccess(admin.getEmail(), ip, "/api/admin/auth/refresh",
+                        "Refresh attempted with unapproved session");
+            }
+            throw ApiException.unauthorized("APPROVAL_REQUIRED", "Admin approval required");
+        }
+        return issueTokens(admin, clock.instant(), true, claims.ip() != null ? claims.ip() : ip);
     }
 
-    /** Invalidates every refresh token of this admin. */
+    /** Invalidates every refresh and access token of this admin. */
     @Transactional
     public void logout(long adminId) {
-        adminRepository.findById(adminId).ifPresent(a -> a.setTokenVersion(a.getTokenVersion() + 1));
+        adminRepository.findById(adminId).ifPresent(a -> {
+            int next = a.getTokenVersion() + 1;
+            a.setTokenVersion(next);
+            if (securityGuard != null) securityGuard.updateCachedTokenVersion(a.getId(), next);
+        });
     }
 
     @Transactional
@@ -358,7 +427,9 @@ public class AuthService {
         admin.setPasswordHash(passwordEncoder.encode(newPassword));
         admin.setMustChangePassword(false);
         // sign out other sessions
-        admin.setTokenVersion(admin.getTokenVersion() + 1);
+        int next = admin.getTokenVersion() + 1;
+        admin.setTokenVersion(next);
+        if (securityGuard != null) securityGuard.updateCachedTokenVersion(admin.getId(), next);
     }
 
     @Transactional(readOnly = true)
@@ -374,10 +445,17 @@ public class AuthService {
     }
 
     private TokenPair issueTokens(Admin admin, Instant now) {
+        return issueTokens(admin, now, true, null);
+    }
+
+    private TokenPair issueTokens(Admin admin, Instant now, boolean approved, String ip) {
+        if (securityGuard != null) {
+            securityGuard.updateCachedTokenVersion(admin.getId(), admin.getTokenVersion());
+        }
         String access = jwtService.issue(admin.getId(), admin.getEmail(), JwtService.TYPE_ACCESS,
-                admin.getTokenVersion());
+                admin.getTokenVersion(), approved, ip);
         String refresh = jwtService.issue(admin.getId(), admin.getEmail(), JwtService.TYPE_REFRESH,
-                admin.getTokenVersion());
+                admin.getTokenVersion(), approved, ip);
         return new TokenPair(access, now.plus(jwtService.ttl(JwtService.TYPE_ACCESS)),
                 refresh, now.plus(jwtService.ttl(JwtService.TYPE_REFRESH)),
                 new AdminInfo(admin.getId(), admin.getEmail(), admin.getName(), admin.isMustChangePassword(), admin.hasPin()));

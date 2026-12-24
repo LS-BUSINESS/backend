@@ -36,6 +36,7 @@ public class JwtService {
     public static final String TYPE_REFRESH = "refresh";
     public static final String TYPE_PIN_PENDING = "pin_pending";
     public static final String TYPE_OTP_PENDING = "otp_pending";
+    public static final String TYPE_APPROVAL_PENDING = "approval_pending";
 
     private static final String ISSUER = "cosmetics-shop";
 
@@ -57,28 +58,37 @@ public class JwtService {
         this.key = Keys.hmacShaKeyFor(sha256(secret));
     }
 
-    public record TokenClaims(long adminId, String email, String type, int tokenVersion, Instant expiresAt) {
+    public record TokenClaims(long adminId, String email, String type, int tokenVersion,
+                              boolean approved, String ip, Instant expiresAt) {
     }
 
     public String issue(long adminId, String email, String type, int tokenVersion) {
+        return issue(adminId, email, type, tokenVersion, true, null);
+    }
+
+    public String issue(long adminId, String email, String type, int tokenVersion, boolean approved, String ip) {
         Duration ttl = switch (type) {
             case TYPE_ACCESS -> cfg.getAccessTtl();
             case TYPE_REFRESH -> cfg.getRefreshTtl();
             case TYPE_OTP_PENDING -> Duration.ofMinutes(15);
+            case TYPE_APPROVAL_PENDING -> Duration.ofMinutes(6);
             case TYPE_PIN_PENDING -> cfg.getPinPendingTtl();
             default -> throw new IllegalArgumentException("Unknown token type " + type);
         };
         Instant now = Instant.now();
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .issuer(ISSUER)
                 .subject(Long.toString(adminId))
                 .claim("email", email)
                 .claim("typ", type)
                 .claim("ver", tokenVersion)
+                .claim("apr", approved)
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plus(ttl)))
-                .signWith(key)
-                .compact();
+                .expiration(Date.from(now.plus(ttl)));
+        if (ip != null && !ip.isBlank()) {
+            builder.claim("ip", ip);
+        }
+        return builder.signWith(key).compact();
     }
 
     public Duration ttl(String type) {
@@ -102,11 +112,15 @@ public class JwtService {
             String type = c.get("typ", String.class);
             if (!expectedType.equals(type)) return Optional.empty();
             Integer ver = c.get("ver", Integer.class);
+            Boolean apr = c.get("apr", Boolean.class);
+            String ip = c.get("ip", String.class);
             return Optional.of(new TokenClaims(
                     Long.parseLong(c.getSubject()),
                     c.get("email", String.class),
                     type,
                     ver == null ? 0 : ver,
+                    Boolean.TRUE.equals(apr),
+                    ip,
                     c.getExpiration().toInstant()));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
