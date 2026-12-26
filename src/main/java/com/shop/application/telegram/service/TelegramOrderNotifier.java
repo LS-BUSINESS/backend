@@ -308,11 +308,10 @@ public class TelegramOrderNotifier implements OrderNotifier {
         return Keyboard.of(
                 Keyboard.row(
                         Keyboard.callback("✔ Confirm paid", "ok:" + order.getOrderNumber()),
-                        Keyboard.callback("✖ Reject", "rej:" + order.getOrderNumber())),
-                Keyboard.row(adminButton(order)));
+                        Keyboard.callback("✖ Reject", "rej:" + order.getOrderNumber())));
     }
 
-    /** Under a paid-order alert: [📦 Mark delivered] (+ admin link). */
+    /** Under a paid-order alert: [✅ Accepted] + [📦 Mark delivered]. */
     public Map<String, Object> deliverKeyboard(Order order) {
         return deliverKeyboard(order, false);
     }
@@ -321,8 +320,7 @@ public class TelegramOrderNotifier implements OrderNotifier {
         return Keyboard.of(
                 accepted ? null
                         : Keyboard.row(Keyboard.callback("✅ Accepted · ទទួលស្គាល់", "acc:" + order.getOrderNumber())),
-                Keyboard.row(Keyboard.callback("📦 Mark delivered · បានប្រគល់", "dlv:" + order.getOrderNumber())),
-                Keyboard.row(adminButton(order)));
+                Keyboard.row(Keyboard.callback("📦 Mark delivered · បានប្រគល់", "dlv:" + order.getOrderNumber())));
     }
 
     public void accepted(long orderId, String actor, long pressedChatId, long pressedMessageId) {
@@ -346,8 +344,7 @@ public class TelegramOrderNotifier implements OrderNotifier {
     }
 
     public Map<String, Object> adminLinkKeyboard(Order order) {
-        Map<String, String> button = adminButton(order);
-        return button == null ? Keyboard.none() : Keyboard.of(Keyboard.row(button));
+        return Keyboard.none();
     }
 
     /** Admin channel if configured, otherwise every owner chat. */
@@ -435,12 +432,6 @@ public class TelegramOrderNotifier implements OrderNotifier {
         if (!isPublicUrl(props.site()))
             return null;
         return Keyboard.of(Keyboard.row(Keyboard.url("🔗 តាមដាន / Track order", orderService.trackingUrl(order))));
-    }
-
-    private Map<String, String> adminButton(Order order) {
-        if (!isPublicUrl(props.site()))
-            return null;
-        return Keyboard.url("🔗 Open in admin", props.site() + "/admin/orders?order=" + order.getOrderNumber());
     }
 
     /** Telegram rejects URL buttons pointing to localhost / private hosts. */

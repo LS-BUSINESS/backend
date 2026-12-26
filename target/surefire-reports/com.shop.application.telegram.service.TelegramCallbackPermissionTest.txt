@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.shop.application.telegram.service.TelegramCallbackPermissionTest
 -------------------------------------------------------------------------------
-Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.856 s -- in com.shop.application.telegram.service.TelegramCallbackPermissionTest
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.947 s -- in com.shop.application.telegram.service.TelegramCallbackPermissionTest
