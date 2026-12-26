@@ -69,6 +69,7 @@
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/telegram/controller/TelegramWebhookController.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/telegram/repository/TelegramUpdateStore.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/telegram/service/Keyboard.java
+/home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/telegram/service/ReceiptImageService.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/telegram/service/TelegramApi.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/telegram/service/TelegramLifecycle.java
 /home/puthvattana-ngeen/Downloads/ITE/Seavlang/Business/ls-business/backend/src/main/java/com/shop/application/telegram/service/TelegramMessages.java

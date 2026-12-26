@@ -11,6 +11,7 @@ import com.shop.application.payment.service.KhqrService;
 import com.shop.application.storage.service.StorageService;
 import com.shop.application.upload.service.UploadService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,26 +47,37 @@ public class TelegramOrderNotifier implements OrderNotifier {
     private final OrderRepository orderRepository;
     private final OrderService orderService;
     private final KhqrService khqrService;
+    private final ReceiptImageService receiptImageService;
     private final StorageService storage;
     private final AppProperties props;
     private final AfterCommit afterCommit;
     private final TransactionTemplate tx;
     private final Clock clock;
 
+    @Autowired
     public TelegramOrderNotifier(TelegramApi api, TelegramMessages msg, OrderRepository orderRepository,
-            @Lazy OrderService orderService, KhqrService khqrService, StorageService storage,
-            AppProperties props, AfterCommit afterCommit, PlatformTransactionManager txManager,
-            Clock clock) {
+            @Lazy OrderService orderService, KhqrService khqrService, ReceiptImageService receiptImageService,
+            StorageService storage, AppProperties props, AfterCommit afterCommit,
+            PlatformTransactionManager txManager, Clock clock) {
         this.api = api;
         this.msg = msg;
         this.orderRepository = orderRepository;
         this.orderService = orderService;
         this.khqrService = khqrService;
+        this.receiptImageService = receiptImageService;
         this.storage = storage;
         this.props = props;
         this.afterCommit = afterCommit;
         this.tx = new TransactionTemplate(txManager);
         this.clock = clock;
+    }
+
+    /** Backwards-compatible constructor for unit tests without ReceiptImageService. */
+    public TelegramOrderNotifier(TelegramApi api, TelegramMessages msg, OrderRepository orderRepository,
+            OrderService orderService, KhqrService khqrService, StorageService storage,
+            AppProperties props, AfterCommit afterCommit, PlatformTransactionManager txManager,
+            Clock clock) {
+        this(api, msg, orderRepository, orderService, khqrService, null, storage, props, afterCommit, txManager, clock);
     }
 
     private boolean enabled() {
@@ -355,7 +367,13 @@ public class TelegramOrderNotifier implements OrderNotifier {
         if (order.getClientMessageId() != null) {
             api.editMessageCaption(chat, order.getClientMessageId(), msg.paidCaption(order), null);
         }
-        api.sendMessage(chat, msg.confirmedClient(order, orderService.trackingUrl(order)), trackKeyboard(order));
+        String trackingUrl = orderService.trackingUrl(order);
+        String caption = msg.confirmedClient(order, trackingUrl);
+        byte[] receiptPng = receiptImageService != null ? receiptImageService.render(order, trackingUrl) : new byte[0];
+        if (receiptPng.length > 0 && api.sendPhoto(chat, receiptPng, caption, trackKeyboard(order)).isPresent()) {
+            return;
+        }
+        api.sendMessage(chat, caption, trackKeyboard(order));
     }
 
     private void sendPaidAlert(Order order) {
