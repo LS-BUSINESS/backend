@@ -28,8 +28,11 @@ public class PricingService {
         Map<Long, Integer> requested = PricingCalculator.merge(items);
         Map<Long, Product> products = productRepository.findAllWithCategoryByIdIn(requested.keySet()).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
-        // touch tiers inside the transaction (batch fetched)
-        products.values().forEach(p -> p.getTiers().size());
+        // touch tiers & promotions inside the transaction (batch fetched)
+        products.values().forEach(p -> {
+            p.getTiers().size();
+            p.getPromotions().size();
+        });
         return PricingCalculator.quote(mode, requested, products, props.getOrder().getWholesaleMinOrder());
     }
 }

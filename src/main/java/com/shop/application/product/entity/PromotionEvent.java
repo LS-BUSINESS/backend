@@ -42,6 +42,10 @@ public class PromotionEvent {
     @Column(name = "discount_value", nullable = false)
     private BigDecimal discountValue;
 
+    /** RETAIL, WHOLESALE, or BOTH */
+    @Column(name = "apply_mode", nullable = false, length = 16)
+    private String applyMode = "RETAIL";
+
     @Column(name = "starts_at")
     private Instant startsAt;
 
@@ -85,9 +89,17 @@ public class PromotionEvent {
         return "ACTIVE";
     }
 
-    /** Computes the sale price for a given retail price, or null if not lower than retail. */
-    public BigDecimal salePriceFor(BigDecimal retailPrice) {
-        if (retailPrice == null || discountValue == null) return null;
+    public boolean appliesToRetail() {
+        return applyMode == null || "RETAIL".equalsIgnoreCase(applyMode) || "BOTH".equalsIgnoreCase(applyMode);
+    }
+
+    public boolean appliesToWholesale() {
+        return "WHOLESALE".equalsIgnoreCase(applyMode) || "BOTH".equalsIgnoreCase(applyMode);
+    }
+
+    /** Computes the discounted price for a base price (retail unit or wholesale box), or null if not lower. */
+    public BigDecimal salePriceFor(BigDecimal basePrice) {
+        if (basePrice == null || discountValue == null) return null;
         BigDecimal computed;
         if ("PERCENT".equalsIgnoreCase(discountType)) {
             if (discountValue.compareTo(BigDecimal.ZERO) <= 0
@@ -96,11 +108,11 @@ public class PromotionEvent {
             }
             BigDecimal factor = BigDecimal.ONE.subtract(
                     discountValue.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
-            computed = retailPrice.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+            computed = basePrice.multiply(factor).setScale(2, RoundingMode.HALF_UP);
         } else {
             computed = discountValue.setScale(2, RoundingMode.HALF_UP);
         }
-        return computed.compareTo(BigDecimal.ZERO) >= 0 && computed.compareTo(retailPrice) < 0
+        return computed.compareTo(BigDecimal.ZERO) >= 0 && computed.compareTo(basePrice) < 0
                 ? computed
                 : null;
     }

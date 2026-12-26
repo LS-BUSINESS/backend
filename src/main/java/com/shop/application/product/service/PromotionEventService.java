@@ -70,10 +70,20 @@ public class PromotionEventService {
         if (!"PERCENT".equals(type) && !"PRICE".equals(type)) {
             throw ApiException.badRequest("INVALID_DISCOUNT_TYPE", "discountType must be PERCENT or PRICE");
         }
+        String applyMode = in.applyMode() == null || in.applyMode().isBlank()
+                ? "RETAIL"
+                : in.applyMode().trim().toUpperCase();
+        if (!"RETAIL".equals(applyMode) && !"WHOLESALE".equals(applyMode) && !"BOTH".equals(applyMode)) {
+            throw ApiException.badRequest("INVALID_APPLY_MODE", "applyMode must be RETAIL, WHOLESALE, or BOTH");
+        }
         BigDecimal value = in.discountValue().setScale(2, RoundingMode.HALF_UP);
         if ("PERCENT".equals(type) && (value.compareTo(BigDecimal.ZERO) <= 0
                 || value.compareTo(new BigDecimal("100")) >= 0)) {
             throw ApiException.badRequest("INVALID_DISCOUNT", "Percentage discount must be between 0.01 and 99.99");
+        }
+        if ("PRICE".equals(type) && "BOTH".equals(applyMode)) {
+            throw ApiException.badRequest("INVALID_DISCOUNT_TYPE",
+                    "Use Percentage (%) discount when applying to both Retail and Wholesale");
         }
         if (in.startsAt() != null && in.endsAt() != null && !in.endsAt().isAfter(in.startsAt())) {
             throw ApiException.badRequest("INVALID_PROMO_WINDOW", "End date must be after start date");
@@ -84,7 +94,7 @@ public class PromotionEventService {
         if (products.isEmpty()) {
             throw ApiException.notFound("Products");
         }
-        if ("PRICE".equals(type)) {
+        if ("PRICE".equals(type) && "RETAIL".equals(applyMode)) {
             for (Product p : products) {
                 if (value.compareTo(p.getRetailPrice()) >= 0) {
                     throw ApiException.badRequest("INVALID_SALE_PRICE",
@@ -97,6 +107,7 @@ public class PromotionEventService {
         ev.setName(in.name().trim());
         ev.setDiscountType(type);
         ev.setDiscountValue(value);
+        ev.setApplyMode(applyMode);
         ev.setStartsAt(in.startsAt());
         ev.setEndsAt(in.endsAt());
         if (in.enabled() != null) {

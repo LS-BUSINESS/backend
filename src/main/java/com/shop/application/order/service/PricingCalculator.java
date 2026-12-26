@@ -59,25 +59,29 @@ public final class PricingCalculator {
                         Map.of("available", p.getStock())));
             }
         } else {
+            java.time.Instant now = java.time.Instant.now();
             List<PriceTier> tiers = p.getTiers().stream()
                     .sorted(Comparator.comparingInt(PriceTier::getMinBoxes)).toList();
-            BigDecimal fallback = money(p.effectiveRetailPrice().multiply(BigDecimal.valueOf(p.getUnitsPerBox())));
-            base = tiers.isEmpty() ? fallback : money(tiers.get(0).getUnitPrice());
-            unit = base;
+            BigDecimal fallbackBase = money(p.effectiveRetailPrice().multiply(BigDecimal.valueOf(p.getUnitsPerBox())));
+            base = tiers.isEmpty() ? fallbackBase : money(tiers.get(0).getUnitPrice());
+            unit = money(p.effectiveWholesaleBoxPrice(base, now));
             final int boxes = qty;
             PriceTier match = tiers.stream().filter(t -> t.matches(boxes)).findFirst().orElse(null);
             if (match == null && !tiers.isEmpty() && qty > tiers.get(tiers.size() - 1).getMinBoxes()) {
                 match = tiers.get(tiers.size() - 1);
             }
             if (match != null) {
-                unit = money(match.getUnitPrice());
+                unit = money(p.effectiveWholesaleBoxPrice(match.getUnitPrice(), now));
                 tierLabel = match.getMaxBoxes() == null
                         ? match.getMinBoxes() + "+ boxes"
                         : match.getMinBoxes() + "–" + match.getMaxBoxes() + " boxes";
             }
             PriceTier next = tiers.stream().filter(t -> t.getMinBoxes() > boxes).findFirst().orElse(null);
-            if (next != null && next.getUnitPrice().compareTo(unit) < 0) {
-                nextTier = new NextTier(next.getMinBoxes(), money(next.getUnitPrice()));
+            if (next != null) {
+                BigDecimal nextEff = money(p.effectiveWholesaleBoxPrice(next.getUnitPrice(), now));
+                if (nextEff.compareTo(unit) < 0) {
+                    nextTier = new NextTier(next.getMinBoxes(), nextEff);
+                }
             }
             stockUnits = Math.multiplyExact(qty, p.getUnitsPerBox());
             if (qty < p.getMoq()) {

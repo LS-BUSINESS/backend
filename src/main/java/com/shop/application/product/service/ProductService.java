@@ -10,12 +10,14 @@ import com.shop.application.category.repository.CategoryRepository;
 import com.shop.common.ApiException;
 import com.shop.common.PageResponse;
 import com.shop.application.product.dto.ProductDtos.BulkResult;
+import com.shop.application.product.dto.ProductDtos.BulkWholesaleTiersRequest;
 import com.shop.application.product.dto.ProductDtos.ClearPromotionRequest;
 import com.shop.application.product.dto.ProductDtos.ProductDto;
 import com.shop.application.product.dto.ProductDtos.ProductInput;
 import com.shop.application.product.dto.ProductDtos.PromotionRequest;
 import com.shop.application.product.dto.ProductDtos.RowResult;
 import com.shop.application.product.dto.ProductDtos.TierInput;
+import com.shop.application.product.dto.ProductDtos.WholesaleTierRule;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
@@ -154,6 +156,58 @@ public class ProductService {
             p.setPromoEvent(null);
             p.setPromoStartsAt(null);
             p.setPromoEndsAt(null);
+        }
+        productRepository.flush();
+        return products.stream().map(ProductDto::of).toList();
+    }
+
+    /** Applies custom wholesale box ranges + % discount or fixed box price to one or multiple products. */
+    @Transactional
+    public List<ProductDto> applyWholesaleTiers(BulkWholesaleTiersRequest req) {
+        List<WholesaleTierRule> sortedRules = req.tiers().stream()
+                .sorted(Comparator.comparingInt(WholesaleTierRule::minBoxes))
+                .toList();
+        List<TierInput> shapeCheck = sortedRules.stream()
+                .map(r -> new TierInput(r.minBoxes(), r.maxBoxes(), BigDecimal.ONE))
+                .toList();
+        List<String> shapeErrors = validateTiers(shapeCheck);
+        if (!shapeErrors.isEmpty()) {
+            throw ApiException.badRequest("INVALID_TIERS", String.join("; ", shapeErrors));
+        }
+        for (WholesaleTierRule r : sortedRules) {
+            String type = r.pricingType().trim().toUpperCase();
+            if (!"PERCENT".equals(type) && !"PRICE".equals(type)) {
+                throw ApiException.badRequest("INVALID_TIERS", "pricingType must be PERCENT or PRICE");
+            }
+            if ("PERCENT".equals(type) && (r.value().compareTo(BigDecimal.ZERO) < 0
+                    || r.value().compareTo(new BigDecimal("100")) >= 0)) {
+                throw ApiException.badRequest("INVALID_TIERS", "Percentage discount must be between 0 and 99.99");
+            }
+        }
+
+        List<Product> products = productRepository.findAllById(req.productIds());
+        if (products.isEmpty()) {
+            throw ApiException.notFound("Products");
+        }
+        for (Product p : products) {
+            BigDecimal baseBox = p.getRetailPrice().multiply(BigDecimal.valueOf(Math.max(1, p.getUnitsPerBox())));
+            List<PriceTier> newTiers = new ArrayList<>();
+            for (WholesaleTierRule r : sortedRules) {
+                BigDecimal unitPrice;
+                if ("PERCENT".equalsIgnoreCase(r.pricingType().trim())) {
+                    BigDecimal factor = BigDecimal.ONE.subtract(
+                            r.value().divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
+                    unitPrice = baseBox.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+                } else {
+                    unitPrice = r.value().setScale(2, RoundingMode.HALF_UP);
+                }
+                PriceTier t = new PriceTier();
+                t.setMinBoxes(r.minBoxes());
+                t.setMaxBoxes(r.maxBoxes());
+                t.setUnitPrice(unitPrice.max(BigDecimal.ZERO));
+                newTiers.add(t);
+            }
+            p.replaceTiers(newTiers);
         }
         productRepository.flush();
         return products.stream().map(ProductDto::of).toList();

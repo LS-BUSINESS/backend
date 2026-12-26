@@ -7,6 +7,7 @@ import com.shop.application.product.service.ProductService;
 import com.shop.common.PageResponse;
 import com.shop.application.product.dto.ProductDtos.ActiveRequest;
 import com.shop.application.product.dto.ProductDtos.BulkResult;
+import com.shop.application.product.dto.ProductDtos.BulkWholesaleTiersRequest;
 import com.shop.application.product.dto.ProductDtos.ClearPromotionRequest;
 import com.shop.application.product.dto.ProductDtos.ProductDto;
 import com.shop.application.product.dto.ProductDtos.ProductInput;
@@ -91,6 +92,12 @@ public class AdminProductController {
     @PostMapping("/promotions/clear")
     public List<ProductDto> clearPromotions(@Valid @RequestBody ClearPromotionRequest req) {
         return service.clearPromotions(req);
+    }
+
+    @Operation(summary = "Apply custom wholesale box ranges and discounts to one or multiple products")
+    @PostMapping("/wholesale-tiers/bulk")
+    public List<ProductDto> applyWholesaleTiers(@Valid @RequestBody BulkWholesaleTiersRequest req) {
+        return service.applyWholesaleTiers(req);
     }
 
     @Operation(summary = "Create many products in one request; returns a result per row")

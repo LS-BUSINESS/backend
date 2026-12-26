@@ -113,13 +113,13 @@ public class Product {
         updatedAt = Instant.now();
     }
 
-    /** Best active promotion event for this product at {@code now} (lowest valid sale price). */
+    /** Best active retail promotion event for this product at {@code now} (lowest valid sale price). */
     public PromotionEvent activePromotionEvent(Instant now) {
         if (promotions == null || promotions.isEmpty() || retailPrice == null) return null;
         PromotionEvent best = null;
         BigDecimal bestPrice = null;
         for (PromotionEvent ev : promotions) {
-            if (!ev.isActiveAt(now)) continue;
+            if (!ev.isActiveAt(now) || !ev.appliesToRetail()) continue;
             BigDecimal candidate = ev.salePriceFor(retailPrice);
             if (candidate != null && (bestPrice == null || candidate.compareTo(bestPrice) < 0)) {
                 bestPrice = candidate;
@@ -127,6 +127,31 @@ public class Product {
             }
         }
         return best;
+    }
+
+    /** Best active wholesale promotion event for this product at {@code now} for a given box price. */
+    public PromotionEvent activeWholesalePromotionEvent(BigDecimal baseBoxPrice, Instant now) {
+        if (promotions == null || promotions.isEmpty() || baseBoxPrice == null) return null;
+        PromotionEvent best = null;
+        BigDecimal bestPrice = null;
+        for (PromotionEvent ev : promotions) {
+            if (!ev.isActiveAt(now) || !ev.appliesToWholesale()) continue;
+            BigDecimal candidate = ev.salePriceFor(baseBoxPrice);
+            if (candidate != null && (bestPrice == null || candidate.compareTo(bestPrice) < 0)) {
+                bestPrice = candidate;
+                best = ev;
+            }
+        }
+        return best;
+    }
+
+    /** Effective wholesale box price after applying the best active wholesale promotion event (if any). */
+    public BigDecimal effectiveWholesaleBoxPrice(BigDecimal baseBoxPrice, Instant now) {
+        if (baseBoxPrice == null) return null;
+        PromotionEvent ev = activeWholesalePromotionEvent(baseBoxPrice, now);
+        if (ev == null) return baseBoxPrice;
+        BigDecimal discounted = ev.salePriceFor(baseBoxPrice);
+        return discounted != null ? discounted : baseBoxPrice;
     }
 
     private boolean isDirectSaleActive(Instant now) {
@@ -142,9 +167,15 @@ public class Product {
         return true;
     }
 
-    /** Whether the product currently has an active discount/promotion (via event or direct sale price). */
+    /** Whether the product currently has an active discount/promotion (retail or wholesale). */
     public boolean isPromotionActive(Instant now) {
-        return effectiveSalePrice(now) != null;
+        if (effectiveSalePrice(now) != null) return true;
+        if (promotions != null) {
+            for (PromotionEvent ev : promotions) {
+                if (ev.isActiveAt(now) && ev.appliesToWholesale()) return true;
+            }
+        }
+        return false;
     }
 
     /** NONE, SCHEDULED, ACTIVE, or EXPIRED. */
