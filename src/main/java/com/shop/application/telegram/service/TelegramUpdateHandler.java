@@ -50,6 +50,7 @@ public class TelegramUpdateHandler {
     private final AdminSecurityGuardService securityGuard;
     private final AppProperties props;
     private final Clock clock;
+    private final java.util.Set<Long> clearedClientMenus = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
     @Autowired
     public TelegramUpdateHandler(TelegramApi api, TelegramMessages msg, TelegramUpdateStore store,
@@ -131,6 +132,7 @@ public class TelegramUpdateHandler {
                 case "/start" -> {
                     if (!privateChat)
                         return;
+                    ensureClientMenu(fromId, chatId);
                     if (arg.isEmpty())
                         api.sendMessage(chatId, msg.welcome(), null);
                     else
@@ -539,6 +541,14 @@ public class TelegramUpdateHandler {
                     : msg.statusLabel(OrderStatus.valueOf(status.toString())));
             default -> "⚠️ " + e.getMessage();
         };
+    }
+
+    private void ensureClientMenu(Long fromId, long chatId) {
+        if (owner(fromId, chatId)) return;
+        if (clearedClientMenus.size() > 10_000) clearedClientMenus.clear();
+        if (clearedClientMenus.add(chatId)) {
+            api.deleteMyCommands(Map.of("type", "chat", "chat_id", chatId));
+        }
     }
 
     private boolean owner(Long fromId, long chatId) {

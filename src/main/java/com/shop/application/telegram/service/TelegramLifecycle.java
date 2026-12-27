@@ -101,9 +101,11 @@ public class TelegramLifecycle {
                 Map.of("command", "blocked", "description", "List blocked admin IPs"),
                 Map.of("command", "unblock", "description", "Unblock an admin IP (/unblock <ip>)"),
                 Map.of("command", "status", "description", "Latest order status"));
-        for (Long owner : props.getTelegram().ownerIds()) {
+        var owners = props.getTelegram().ownerIds();
+        for (Long owner : owners) {
             api.setMyCommands(ownerCommands, Map.of("type", "chat", "chat_id", owner));
         }
+        log.info("Registered Telegram commands: client=/status, owners={} ({} commands)", owners, ownerCommands.size());
     }
 
     private synchronized void startPolling() {
