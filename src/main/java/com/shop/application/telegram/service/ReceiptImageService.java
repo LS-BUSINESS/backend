@@ -21,7 +21,9 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.color.ColorSpace;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.ColorConvertOp;
 import java.io.ByteArrayInputStream;
@@ -71,16 +73,17 @@ public class ReceiptImageService {
             BufferedImage logo = loadGrayscaleLogo();
 
             // Compute exact dynamic height based on item count & optional sections
-            int paperHeight = 34;
-            if (logo != null) paperHeight += 92;
-            paperHeight += 42 + 24 + 24 + 34; // brand, address, contact, rule gap
-            paperHeight += 18 + 28 + 26;      // PAYMENT RECEIPT header
-            paperHeight += 7 * 29 + 8 + 18;   // 7 metadata rows + rule
-            paperHeight += 26 + 16;           // table header
-            paperHeight += Math.max(1, items.size()) * 63; // items
-            paperHeight += 20 + 30 + (hasDiscount ? 30 : 0) + 6 + 18 + 40 + 28; // totals
-            if (hasQr) paperHeight += 128 + 16 + 28; // QR + caption
-            paperHeight += 18 + 24 + 54;      // footer
+            int logoSize = 84;
+            int paperHeight = 36;
+            paperHeight += (logo != null) ? (logoSize + 44) : 24; // reserved logo badge + gap to brand baseline
+            paperHeight += 38 + 24 + 34;      // brand, address, contact, rule gap
+            paperHeight += 24 + 18 + 32;      // PAYMENT RECEIPT header
+            paperHeight += 7 * 29 + 6 + 24;   // 7 metadata rows + rule
+            paperHeight += 12 + 26;           // table header
+            paperHeight += Math.max(1, items.size()) * 60; // items
+            paperHeight += 28 + 29 + (hasDiscount ? 29 : 0) + 4 + 34 + 16 + 28; // totals
+            if (hasQr) paperHeight += 128 + 24 + 20; // QR + caption
+            paperHeight += 26 + 22 + 42;      // footer + bottom margin
 
             int totalHeight = paperHeight + MARGIN_Y * 2;
             BufferedImage canvas = new BufferedImage(WIDTH, totalHeight, BufferedImage.TYPE_INT_RGB);
@@ -121,16 +124,14 @@ public class ReceiptImageService {
 
                 int leftX = px + PAD_X;
                 int rightX = px + pw - PAD_X;
-                int y = py + 34;
+                int y = py + 36;
 
-                // Centered monochrome shop logo
+                // Centered monochrome shop logo badge with reserved spacing
                 if (logo != null) {
-                    int size = 76;
-                    int lx = (WIDTH - size) / 2;
-                    g.setColor(LIGHT_LINE);
-                    g.drawRect(lx - 2, y - 2, size + 3, size + 3);
-                    g.drawImage(logo, lx, y, size, size, null);
-                    y += 92;
+                    drawLogoBadge(g, logo, WIDTH / 2, y, logoSize);
+                    y += logoSize + 44; // 84px badge + 20px visual gap above 24px brand ascent
+                } else {
+                    y += 24;
                 }
 
                 // Shop header
@@ -319,6 +320,36 @@ public class ReceiptImageService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static void drawLogoBadge(Graphics2D g, BufferedImage logo, int centerX, int topY, int size) {
+        int lx = centerX - size / 2;
+        int arc = 22;
+        RoundRectangle2D.Double clip = new RoundRectangle2D.Double(lx, topY, size, size, arc, arc);
+
+        // White backing behind badge
+        g.setColor(PAPER);
+        g.fill(clip);
+
+        // Aspect-ratio-preserving center-crop ("cover") so any uploaded logo fits cleanly without stretching
+        int imgW = Math.max(1, logo.getWidth());
+        int imgH = Math.max(1, logo.getHeight());
+        double scale = Math.max((double) size / imgW, (double) size / imgH);
+        int drawW = (int) Math.round(imgW * scale);
+        int drawH = (int) Math.round(imgH * scale);
+        int drawX = lx + (size - drawW) / 2;
+        int drawY = topY + (size - drawH) / 2;
+
+        Shape prevClip = g.getClip();
+        g.setClip(clip);
+        g.drawImage(logo, drawX, drawY, drawW, drawH, null);
+        g.setClip(prevClip);
+
+        // Subtle rounded border
+        g.setColor(LIGHT_LINE);
+        g.setStroke(new BasicStroke(1.5f));
+        g.draw(new RoundRectangle2D.Double(lx, topY, size, size, arc, arc));
+        g.setStroke(new BasicStroke(1f));
     }
 
     private static void drawSerratedEdge(Graphics2D g, int x, int y, int width, boolean top) {

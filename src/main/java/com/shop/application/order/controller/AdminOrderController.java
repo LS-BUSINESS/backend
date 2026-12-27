@@ -94,6 +94,12 @@ public class AdminOrderController {
         return adminOrderService.detail(id);
     }
 
+    @PostMapping("/{id}/accept")
+    public AdminOrderDetail accept(@PathVariable long id, @AuthenticationPrincipal AdminPrincipal admin) {
+        paymentService.accept(id, admin.actorLabel());
+        return adminOrderService.detail(id);
+    }
+
     @PostMapping("/{id}/complete")
     public AdminOrderDetail complete(@PathVariable long id, @AuthenticationPrincipal AdminPrincipal admin) {
         paymentService.complete(id, admin.actorLabel());

@@ -215,6 +215,19 @@ public class OrderPaymentService {
         return order;
     }
 
+    /** Admin accepts a paid order (SUCCESS) to notify the customer it is being prepared. */
+    @Transactional
+    public Order accept(long orderId, String actor) {
+        Order order = lockById(orderId);
+        if (order.getStatus() != OrderStatus.SUCCESS) {
+            throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS",
+                    "Only paid orders can be accepted",
+                    Map.of("status", order.getStatus().name()));
+        }
+        notifier.accepted(order.getId(), actor);
+        return order;
+    }
+
     /** SUCCESS -> COMPLETED (handed over to the customer). */
     @Transactional
     public Order complete(long orderId, String actor) {

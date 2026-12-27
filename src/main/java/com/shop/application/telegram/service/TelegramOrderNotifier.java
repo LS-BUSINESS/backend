@@ -164,6 +164,20 @@ public class TelegramOrderNotifier implements OrderNotifier {
     }
 
     @Override
+    public void accepted(long orderId, String actor) {
+        async("accepted", orderId, order -> {
+            String text = msg.paidAlertAccepted(order, actor);
+            Map<String, Object> kb = deliverKeyboard(order, true);
+            order.paidAlertRefMap().forEach((chat, messageId) -> api.editMessageText(chat, messageId, text, kb));
+            if (order.getTelegramChatId() != null) {
+                api.sendMessage(order.getTelegramChatId(),
+                        msg.acceptedClient(order, orderService.trackingUrl(order)),
+                        trackKeyboard(order));
+            }
+        });
+    }
+
+    @Override
     public void completed(long orderId, String actor) {
         async("completed", orderId, order -> {
             editOwnerAlerts(order, msg.ownerAlert(order) + msg.ownerConfirmedLine(

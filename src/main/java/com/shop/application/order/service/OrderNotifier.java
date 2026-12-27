@@ -13,6 +13,10 @@ public interface OrderNotifier {
 
     void rejected(long orderId, String actor);
 
+    /** Admin accepted a paid order for delivery preparation (SUCCESS). */
+    default void accepted(long orderId, String actor) {
+    }
+
     void completed(long orderId, String actor);
 
     void cancelled(long orderId, String actor, boolean byClient);
