@@ -49,7 +49,7 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public PageResponse<ProductDto> search(ProductSpecs.Filter filter, int page, int size) {
-        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
+        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200));
         return PageResponse.of(productRepository.findAll(ProductSpecs.of(filter), pageable), ProductDto::of);
     }
 
