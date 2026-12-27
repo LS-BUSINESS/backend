@@ -220,7 +220,7 @@ public class TelegramUpdateHandler {
                         }
                     }
                 }
-                case "/help" -> api.sendMessage(chatId, msg.help(), null);
+                case "/help" -> api.sendMessage(chatId, owner(fromId, chatId) ? msg.ownerHelp() : msg.help(), null);
                 default -> {
                     if (privateChat)
                         api.sendMessage(chatId, msg.help(), null);

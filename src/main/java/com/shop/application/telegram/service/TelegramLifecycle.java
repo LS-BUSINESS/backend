@@ -91,10 +91,15 @@ public class TelegramLifecycle {
                 Map.of("command", "status", "description", "ស្ថានភាពការបញ្ជាទិញ / Order status"));
         api.setMyCommands(clientCommands, Map.of("type", "default"));
         api.setMyCommands(clientCommands, Map.of("type", "all_private_chats"));
+
         List<Map<String, String>> ownerCommands = List.of(
                 Map.of("command", "pending", "description", "Orders awaiting confirmation"),
                 Map.of("command", "deliveries", "description", "Paid orders to deliver"),
                 Map.of("command", "today", "description", "Today's sales summary"),
+                Map.of("command", "admin", "description", "Get signed admin login link"),
+                Map.of("command", "logoutall", "description", "Force logout all admin sessions"),
+                Map.of("command", "blocked", "description", "List blocked admin IPs"),
+                Map.of("command", "unblock", "description", "Unblock an admin IP (/unblock <ip>)"),
                 Map.of("command", "status", "description", "Latest order status"));
         for (Long owner : props.getTelegram().ownerIds()) {
             api.setMyCommands(ownerCommands, Map.of("type", "chat", "chat_id", owner));

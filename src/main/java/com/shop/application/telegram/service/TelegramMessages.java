@@ -243,6 +243,18 @@ public class TelegramMessages {
                 + "\n\n/status — ស្ថានភាពការបញ្ជាទិញ / order status";
     }
 
+    public String ownerHelp() {
+        return "🛠 <b>Admin Commands</b>\n\n"
+                + "/pending — Orders awaiting confirmation\n"
+                + "/deliveries — Paid orders to deliver\n"
+                + "/today — Today's sales summary\n"
+                + "/admin — Get signed admin login link\n"
+                + "/logoutall — Force logout all admin sessions\n"
+                + "/blocked — List blocked admin IPs\n"
+                + "/unblock &lt;ip&gt; — Unblock an admin IP\n"
+                + "/status — Latest order status";
+    }
+
     public String notAllowed() {
         return "⛔ អ្នកមិនមានសិទ្ធិ / You are not allowed to do this.";
     }

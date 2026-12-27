@@ -163,6 +163,10 @@ public class TelegramApi {
         call("setMyCommands", p);
     }
 
+    public void deleteMyCommands(Map<String, Object> scope) {
+        call("deleteMyCommands", params("scope", scope));
+    }
+
     /** Long polling (dev profile). Returns the array of updates (possibly empty). */
     public Optional<JsonNode> getUpdates(long offset, int timeoutSeconds) {
         return call("getUpdates", params("offset", offset, "timeout", timeoutSeconds,
