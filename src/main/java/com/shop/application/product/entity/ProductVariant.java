@@ -33,6 +33,10 @@ public class ProductVariant {
     @Column(nullable = false, length = 120)
     private String name;
 
+    /** Optional size/volume paired with this variant (e.g. "100ml", "150ml"). */
+    @Column(length = 60)
+    private String size;
+
     /** Optional price override. When null, inherits the parent product's retail/sale price. */
     @Column(name = "retail_price")
     private BigDecimal retailPrice;
@@ -43,10 +47,15 @@ public class ProductVariant {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
-    public ProductVariant(String name, BigDecimal retailPrice, int stock, int sortOrder) {
+    public ProductVariant(String name, String size, BigDecimal retailPrice, int stock, int sortOrder) {
         this.name = name;
+        this.size = size;
         this.retailPrice = retailPrice;
         this.stock = stock;
         this.sortOrder = sortOrder;
+    }
+
+    public String displayName() {
+        return size != null && !size.isBlank() ? name + " · " + size : name;
     }
 }

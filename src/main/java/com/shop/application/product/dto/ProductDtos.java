@@ -32,6 +32,7 @@ public final class ProductDtos {
     public record VariantDto(
             long id,
             String name,
+            String size,
             BigDecimal retailPrice,
             BigDecimal price,
             int stock,
@@ -117,6 +118,7 @@ public final class ProductDtos {
                     .map(v -> new VariantDto(
                             v.getId() == null ? 0L : v.getId(),
                             v.getName(),
+                            v.getSize(),
                             v.getRetailPrice(),
                             p.effectiveRetailPriceFor(v),
                             v.getStock(),
@@ -145,6 +147,7 @@ public final class ProductDtos {
     public record VariantInput(
             Long id,
             @NotBlank @Size(max = 120) String name,
+            @Size(max = 60) String size,
             @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal retailPrice,
             @NotNull @Min(0) Integer stock) {
     }

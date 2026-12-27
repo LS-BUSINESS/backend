@@ -292,8 +292,10 @@ public class ProductService {
                 errors.add("variants[" + i + "]: name is required");
                 continue;
             }
-            if (!seen.add(v.name().trim().toLowerCase())) {
-                errors.add("variants: duplicate variant name '" + v.name().trim() + "'");
+            String s = v.size() == null ? "" : v.size().trim();
+            String key = v.name().trim().toLowerCase() + "|" + s.toLowerCase();
+            if (!seen.add(key)) {
+                errors.add("variants: duplicate variant '" + v.name().trim() + (s.isEmpty() ? "" : " · " + s) + "'");
             }
             if (v.stock() == null || v.stock() < 0) {
                 errors.add("variants[" + i + "]: stock must be >= 0");
@@ -389,16 +391,18 @@ public class ProductService {
             int totalStock = 0;
             for (VariantInput vi : variantInputs) {
                 String vName = vi.name().trim();
+                String vSize = blankToNull(vi.size());
                 BigDecimal vPrice = vi.retailPrice() == null ? null : money(vi.retailPrice());
                 int vStock = vi.stock() == null ? 0 : vi.stock();
                 ProductVariant target = vi.id() != null ? existingById.get(vi.id()) : null;
                 if (target != null) {
                     target.setName(vName);
+                    target.setSize(vSize);
                     target.setRetailPrice(vPrice);
                     target.setStock(vStock);
                     target.setSortOrder(sort++);
                 } else {
-                    ProductVariant created = new ProductVariant(vName, vPrice, vStock, sort++);
+                    ProductVariant created = new ProductVariant(vName, vSize, vPrice, vStock, sort++);
                     created.setProduct(p);
                     p.getVariants().add(created);
                 }

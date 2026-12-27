@@ -37,7 +37,7 @@ public final class PricingCalculator {
     public static PricedLine priceLine(Product p, ProductVariant variant, SellingMode mode, int qty) {
         List<PriceError> errors = new ArrayList<>();
         String image = p.getImages() == null || p.getImages().isEmpty() ? null : p.getImages().get(0);
-        String label = variant != null ? p.getName() + " (" + variant.getName() + ")" : p.getName();
+        String label = variant != null ? p.getName() + " (" + variant.displayName() + ")" : p.getName();
         int availableStock = variant != null ? variant.getStock() : p.getStock();
 
         if (!p.isActive()) {
@@ -115,7 +115,7 @@ public final class PricingCalculator {
         return new PricedLine(
                 p.getId(),
                 variant == null ? null : variant.getId(),
-                variant == null ? null : variant.getName(),
+                variant == null ? null : variant.displayName(),
                 p.getName(), p.getBrand(), image, qty,
                 mode == SellingMode.RETAIL ? "pc" : "box", p.getUnitsPerBox(), p.getMoq(), availableStock,
                 base, unit, subtotal, discount, total, stockUnits, tierLabel, nextTier, List.copyOf(errors));
