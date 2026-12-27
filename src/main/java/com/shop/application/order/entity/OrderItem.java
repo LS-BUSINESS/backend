@@ -34,6 +34,12 @@ public class OrderItem {
     @Column(name = "product_id")
     private Long productId;
 
+    @Column(name = "variant_id")
+    private Long variantId;
+
+    @Column(name = "variant_name")
+    private String variantName;
+
     @Column(name = "product_name", nullable = false)
     private String productName;
 

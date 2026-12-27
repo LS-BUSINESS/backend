@@ -25,14 +25,16 @@ public class PricingService {
 
     @Transactional(readOnly = true)
     public CartQuote quote(SellingMode mode, List<PricingDtos.CartItemRequest> items) {
-        Map<Long, Integer> requested = PricingCalculator.merge(items);
-        Map<Long, Product> products = productRepository.findAllWithCategoryByIdIn(requested.keySet()).stream()
+        Map<PricingCalculator.LineKey, Integer> requested = PricingCalculator.mergeLines(items);
+        var productIds = requested.keySet().stream().map(PricingCalculator.LineKey::productId).collect(Collectors.toSet());
+        Map<Long, Product> products = productRepository.findAllWithCategoryByIdIn(productIds).stream()
                 .collect(Collectors.toMap(Product::getId, Function.identity()));
-        // touch tiers & promotions inside the transaction (batch fetched)
+        // touch tiers, variants & promotions inside the transaction (batch fetched)
         products.values().forEach(p -> {
             p.getTiers().size();
+            p.getVariants().size();
             p.getPromotions().size();
         });
-        return PricingCalculator.quote(mode, requested, products, props.getOrder().getWholesaleMinOrder());
+        return PricingCalculator.quoteLines(mode, requested, products, props.getOrder().getWholesaleMinOrder());
     }
 }

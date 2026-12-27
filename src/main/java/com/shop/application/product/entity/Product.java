@@ -98,6 +98,11 @@ public class Product {
     @OrderBy("minBoxes ASC")
     private List<PriceTier> tiers = new ArrayList<>();
 
+    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC, id ASC")
+    @BatchSize(size = 50)
+    private List<ProductVariant> variants = new ArrayList<>();
+
     @ManyToMany(mappedBy = "products", fetch = FetchType.EAGER)
     @BatchSize(size = 50)
     private List<PromotionEvent> promotions = new ArrayList<>();
@@ -239,5 +244,34 @@ public class Product {
             t.setProduct(this);
             tiers.add(t);
         }
+    }
+
+    public boolean hasVariants() {
+        return variants != null && !variants.isEmpty();
+    }
+
+    public void replaceVariants(List<ProductVariant> newVariants) {
+        variants.clear();
+        for (ProductVariant v : newVariants) {
+            v.setProduct(this);
+            variants.add(v);
+        }
+    }
+
+    /** Effective retail price for a variant (uses variant's retailPrice if set, else product's effective retail price). */
+    public BigDecimal effectiveRetailPriceFor(ProductVariant variant) {
+        if (variant == null || variant.getRetailPrice() == null) {
+            return effectiveRetailPrice();
+        }
+        Instant now = Instant.now();
+        BigDecimal base = variant.getRetailPrice();
+        PromotionEvent ev = activePromotionEvent(now);
+        if (ev != null) {
+            BigDecimal evPrice = ev.salePriceFor(base);
+            if (evPrice != null && evPrice.compareTo(base) < 0) {
+                return evPrice;
+            }
+        }
+        return base;
     }
 }

@@ -8,8 +8,9 @@ import com.shop.application.order.repository.OrderRepository;
 import com.shop.common.ApiException;
 import com.shop.config.AppProperties;
 import com.shop.application.product.repository.ProductRepository;
-import lombok.RequiredArgsConstructor;
+import com.shop.application.product.repository.ProductVariantRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,14 +32,32 @@ import java.util.Optional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class OrderPaymentService {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
+    private final ProductVariantRepository variantRepository;
     private final OrderNotifier notifier;
     private final AppProperties props;
     private final Clock clock;
+
+    @Autowired
+    public OrderPaymentService(OrderRepository orderRepository, ProductRepository productRepository,
+                               ProductVariantRepository variantRepository, OrderNotifier notifier,
+                               AppProperties props, Clock clock) {
+        this.orderRepository = orderRepository;
+        this.productRepository = productRepository;
+        this.variantRepository = variantRepository;
+        this.notifier = notifier;
+        this.props = props;
+        this.clock = clock;
+    }
+
+    /** Backwards-compatible constructor for unit tests without ProductVariantRepository. */
+    public OrderPaymentService(OrderRepository orderRepository, ProductRepository productRepository,
+                               OrderNotifier notifier, AppProperties props, Clock clock) {
+        this(orderRepository, productRepository, null, notifier, props, clock);
+    }
 
     /**
      * After expires_at, orders with a dynamic KHQR stay PENDING this long so a
@@ -355,6 +374,9 @@ public class OrderPaymentService {
 
     private void releaseStock(Order order) {
         for (OrderItem item : order.getItems()) {
+            if (item.getVariantId() != null && variantRepository != null) {
+                variantRepository.releaseStock(item.getVariantId(), item.getStockUnits());
+            }
             if (item.getProductId() != null) {
                 productRepository.releaseStock(item.getProductId(), item.getStockUnits());
             }

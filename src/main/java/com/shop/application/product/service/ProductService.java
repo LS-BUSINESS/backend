@@ -2,6 +2,7 @@ package com.shop.application.product.service;
 
 import com.shop.application.product.entity.PriceTier;
 import com.shop.application.product.entity.Product;
+import com.shop.application.product.entity.ProductVariant;
 import com.shop.application.product.repository.ProductRepository;
 import com.shop.application.product.repository.ProductSpecs;
 
@@ -17,6 +18,7 @@ import com.shop.application.product.dto.ProductDtos.ProductInput;
 import com.shop.application.product.dto.ProductDtos.PromotionRequest;
 import com.shop.application.product.dto.ProductDtos.RowResult;
 import com.shop.application.product.dto.ProductDtos.TierInput;
+import com.shop.application.product.dto.ProductDtos.VariantInput;
 import com.shop.application.product.dto.ProductDtos.WholesaleTierRule;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -78,7 +80,7 @@ public class ProductService {
         if (!errors.isEmpty()) throw invalid(errors);
         Product p = new Product();
         apply(p, in, resolveCategory(in, new HashMap<>()).orElseThrow());
-        return ProductDto.of(productRepository.save(p));
+        return ProductDto.of(productRepository.saveAndFlush(p));
     }
 
     @Transactional
@@ -276,6 +278,27 @@ public class ProductService {
             errors.add("salePrice: must not be higher than retailPrice");
         }
         errors.addAll(validateTiers(in.tiers()));
+        errors.addAll(validateVariants(in.variants()));
+        return errors;
+    }
+
+    static List<String> validateVariants(List<VariantInput> variants) {
+        List<String> errors = new ArrayList<>();
+        if (variants == null || variants.isEmpty()) return errors;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < variants.size(); i++) {
+            VariantInput v = variants.get(i);
+            if (v == null || v.name() == null || v.name().isBlank()) {
+                errors.add("variants[" + i + "]: name is required");
+                continue;
+            }
+            if (!seen.add(v.name().trim().toLowerCase())) {
+                errors.add("variants: duplicate variant name '" + v.name().trim() + "'");
+            }
+            if (v.stock() == null || v.stock() < 0) {
+                errors.add("variants[" + i + "]: stock must be >= 0");
+            }
+        }
         return errors;
     }
 
@@ -342,6 +365,49 @@ public class ProductService {
             productRepository.flush();
         }
         p.replaceTiers(tiers);
+
+        // Sync variants in-place (preserve existing variant IDs without triggering orphanRemoval on kept rows)
+        List<VariantInput> variantInputs = in.variants();
+        if (variantInputs != null) {
+            Map<Long, ProductVariant> existingById = new HashMap<>();
+            for (ProductVariant ev : p.getVariants()) {
+                if (ev.getId() != null) existingById.put(ev.getId(), ev);
+            }
+            java.util.Set<Long> keepIds = new java.util.HashSet<>();
+            for (VariantInput vi : variantInputs) {
+                if (vi.id() != null && existingById.containsKey(vi.id())) {
+                    keepIds.add(vi.id());
+                }
+            }
+            p.getVariants().removeIf(ev -> ev.getId() == null || !keepIds.contains(ev.getId()));
+            if (p.getId() != null) {
+                // Flush deletions first so removed variant names don't collide with newly added ones
+                productRepository.flush();
+            }
+
+            int sort = 0;
+            int totalStock = 0;
+            for (VariantInput vi : variantInputs) {
+                String vName = vi.name().trim();
+                BigDecimal vPrice = vi.retailPrice() == null ? null : money(vi.retailPrice());
+                int vStock = vi.stock() == null ? 0 : vi.stock();
+                ProductVariant target = vi.id() != null ? existingById.get(vi.id()) : null;
+                if (target != null) {
+                    target.setName(vName);
+                    target.setRetailPrice(vPrice);
+                    target.setStock(vStock);
+                    target.setSortOrder(sort++);
+                } else {
+                    ProductVariant created = new ProductVariant(vName, vPrice, vStock, sort++);
+                    created.setProduct(p);
+                    p.getVariants().add(created);
+                }
+                totalStock += vStock;
+            }
+            if (!p.getVariants().isEmpty()) {
+                p.setStock(totalStock);
+            }
+        }
     }
 
     private static BigDecimal money(BigDecimal v) {

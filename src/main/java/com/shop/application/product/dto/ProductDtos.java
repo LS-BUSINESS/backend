@@ -2,6 +2,7 @@ package com.shop.application.product.dto;
 
 import com.shop.application.product.entity.PriceTier;
 import com.shop.application.product.entity.Product;
+import com.shop.application.product.entity.ProductVariant;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
@@ -26,6 +27,15 @@ public final class ProductDtos {
         public TierDto(int minBoxes, Integer maxBoxes, BigDecimal unitPrice) {
             this(minBoxes, maxBoxes, unitPrice, null);
         }
+    }
+
+    public record VariantDto(
+            long id,
+            String name,
+            BigDecimal retailPrice,
+            BigDecimal price,
+            int stock,
+            boolean inStock) {
     }
 
     public record ProductDto(
@@ -57,6 +67,7 @@ public final class ProductDtos {
             boolean featured,
             boolean active,
             List<TierDto> tiers,
+            List<VariantDto> variants,
             /* lowest wholesale price per box */
             BigDecimal wholesaleFromPrice,
             Instant createdAt,
@@ -100,6 +111,17 @@ public final class ProductDtos {
             BigDecimal from = tiers.stream().map(TierDto::unitPrice).min(BigDecimal::compareTo)
                     .orElse(p.effectiveWholesaleBoxPrice(
                             effectivePrice.multiply(BigDecimal.valueOf(p.getUnitsPerBox())), now));
+            List<VariantDto> variants = p.getVariants() == null ? List.of() : p.getVariants().stream()
+                    .sorted(Comparator.comparingInt(ProductVariant::getSortOrder)
+                            .thenComparing(v -> v.getId() == null ? 0L : v.getId()))
+                    .map(v -> new VariantDto(
+                            v.getId() == null ? 0L : v.getId(),
+                            v.getName(),
+                            v.getRetailPrice(),
+                            p.effectiveRetailPriceFor(v),
+                            v.getStock(),
+                            v.getStock() > 0))
+                    .toList();
             var c = p.getCategory();
             return new ProductDto(p.getId(), p.getName(), p.getBrand(),
                     c == null ? null : c.getId(), c == null ? null : c.getName(), c == null ? null : c.getSlug(),
@@ -110,7 +132,7 @@ public final class ProductDtos {
                     p.isPromotionActive(now), p.promotionStatus(now),
                     wholesalePromoEvent, wholesaleDiscountPct,
                     p.getUnitsPerBox(), p.getMoq(), p.getStock(), p.getStock() > 0,
-                    p.isFeatured(), p.isActive(), tiers, from, p.getCreatedAt(), p.getUpdatedAt());
+                    p.isFeatured(), p.isActive(), tiers, variants, from, p.getCreatedAt(), p.getUpdatedAt());
         }
     }
 
@@ -118,6 +140,13 @@ public final class ProductDtos {
             @NotNull @Min(1) Integer minBoxes,
             @Min(1) Integer maxBoxes,
             @NotNull @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal unitPrice) {
+    }
+
+    public record VariantInput(
+            Long id,
+            @NotBlank @Size(max = 120) String name,
+            @DecimalMin("0.00") @Digits(integer = 10, fraction = 2) BigDecimal retailPrice,
+            @NotNull @Min(0) Integer stock) {
     }
 
     /** Used by single create/update, bulk create and CSV/Excel import. */
@@ -138,7 +167,17 @@ public final class ProductDtos {
             @NotNull @Min(0) Integer stock,
             Boolean featured,
             Boolean active,
-            @Size(max = 10, message = "At most 10 tiers") List<@Valid TierInput> tiers) {
+            @Size(max = 10, message = "At most 10 tiers") List<@Valid TierInput> tiers,
+            @Size(max = 50, message = "At most 50 variants") List<@Valid VariantInput> variants) {
+
+        /** Backwards-compatible constructor for callers/imports without variants. */
+        public ProductInput(String name, String brand, Long categoryId, String category, String description,
+                            String howToUse, List<String> images, BigDecimal retailPrice, BigDecimal salePrice,
+                            Integer unitsPerBox, Integer moq, Integer stock, Boolean featured, Boolean active,
+                            List<TierInput> tiers) {
+            this(name, brand, categoryId, category, description, howToUse, images, retailPrice, salePrice,
+                    unitsPerBox, moq, stock, featured, active, tiers, null);
+        }
     }
 
     public record RowResult(int index, boolean success, Long productId, List<String> errors) {

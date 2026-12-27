@@ -19,7 +19,10 @@ public final class PricingDtos {
     private PricingDtos() {
     }
 
-    public record CartItemRequest(@NotNull Long productId, @NotNull @Min(1) @Max(100000) Integer qty) {
+    public record CartItemRequest(@NotNull Long productId, Long variantId, @NotNull @Min(1) @Max(100000) Integer qty) {
+        public CartItemRequest(Long productId, Integer qty) {
+            this(productId, null, qty);
+        }
     }
 
     public record PriceCheckRequest(
@@ -38,6 +41,8 @@ public final class PricingDtos {
 
     public record PricedLine(
             long productId,
+            Long variantId,
+            String variantName,
             String name,
             String brand,
             String image,

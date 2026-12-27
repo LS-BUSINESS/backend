@@ -16,6 +16,7 @@ import com.shop.application.order.dto.OrderDtos.PublicOrderDto;
 import com.shop.application.order.dto.PricingDtos.CartQuote;
 import com.shop.application.order.dto.PricingDtos.PricedLine;
 import com.shop.application.product.repository.ProductRepository;
+import com.shop.application.product.repository.ProductVariantRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
+    private final ProductVariantRepository variantRepository;
     private final PricingService pricingService;
     private final AppProperties props;
     private final Clock clock;
@@ -53,13 +55,23 @@ public class OrderService {
                     "Some items in your cart need attention", Map.of("quote", quote));
         }
 
-        // Reserve in id order to avoid deadlocks between concurrent orders
+        // Reserve in deterministic id order to avoid deadlocks between concurrent orders
         List<PricedLine> lines = quote.items().stream()
-                .sorted(Comparator.comparingLong(PricedLine::productId)).toList();
+                .sorted(Comparator.comparingLong(PricedLine::productId)
+                        .thenComparing(l -> l.variantId() == null ? 0L : l.variantId()))
+                .toList();
         for (PricedLine line : lines) {
+            String displayName = line.variantName() != null ? line.name() + " (" + line.variantName() + ")" : line.name();
+            if (line.variantId() != null) {
+                if (variantRepository.reserveStock(line.variantId(), line.stockUnits()) == 0) {
+                    throw new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK",
+                            displayName + " just went out of stock, please update your cart",
+                            Map.of("productId", line.productId(), "variantId", line.variantId()));
+                }
+            }
             if (productRepository.reserveStock(line.productId(), line.stockUnits()) == 0) {
                 throw new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK",
-                        line.name() + " just went out of stock, please update your cart",
+                        displayName + " just went out of stock, please update your cart",
                         Map.of("productId", line.productId()));
             }
         }
@@ -83,7 +95,11 @@ public class OrderService {
         for (PricedLine line : quote.items()) {
             OrderItem item = new OrderItem();
             item.setProductId(line.productId());
-            item.setProductName(line.name());
+            item.setVariantId(line.variantId());
+            item.setVariantName(line.variantName());
+            item.setProductName(line.variantName() != null
+                    ? line.name() + " (" + line.variantName() + ")"
+                    : line.name());
             item.setUnitsPerBox(line.unitsPerBox());
             item.setQty(line.qty());
             item.setStockUnits(line.stockUnits());
