@@ -148,20 +148,20 @@ public class TelegramUpdateHandler {
                 case "/pending" -> {
                     if (owner(fromId, chatId))
                         handlePending(chatId);
-                    else
-                        api.sendMessage(chatId, msg.notAllowed(), null);
+                    else if (privateChat)
+                        api.sendMessage(chatId, msg.help(), null);
                 }
                 case "/deliveries" -> {
                     if (trusted(fromId, chatId))
                         handleDeliveries(chatId);
-                    else
-                        api.sendMessage(chatId, msg.notAllowed(), null);
+                    else if (privateChat)
+                        api.sendMessage(chatId, msg.help(), null);
                 }
                 case "/today" -> {
                     if (owner(fromId, chatId))
                         handleToday(chatId);
-                    else
-                        api.sendMessage(chatId, msg.notAllowed(), null);
+                    else if (privateChat)
+                        api.sendMessage(chatId, msg.help(), null);
                 }
                 case "/admin", "/login" -> {
                     if (!privateChat)
@@ -175,12 +175,13 @@ public class TelegramUpdateHandler {
                                         + "⏳ This signed link expires in <b>5 minutes</b>.",
                                 kb);
                     } else {
-                        api.sendMessage(chatId, msg.notAllowed(), null);
+                        api.sendMessage(chatId, msg.help(), null);
                     }
                 }
                 case "/logoutall" -> {
                     if (!owner(fromId, chatId)) {
-                        api.sendMessage(chatId, msg.notAllowed(), null);
+                        if (privateChat)
+                            api.sendMessage(chatId, msg.help(), null);
                         break;
                     }
                     if (securityGuard != null) {
@@ -190,7 +191,8 @@ public class TelegramUpdateHandler {
                 }
                 case "/blocked" -> {
                     if (!owner(fromId, chatId)) {
-                        api.sendMessage(chatId, msg.notAllowed(), null);
+                        if (privateChat)
+                            api.sendMessage(chatId, msg.help(), null);
                         break;
                     }
                     if (securityGuard != null) {
@@ -204,7 +206,8 @@ public class TelegramUpdateHandler {
                 }
                 case "/unblock" -> {
                     if (!owner(fromId, chatId)) {
-                        api.sendMessage(chatId, msg.notAllowed(), null);
+                        if (privateChat)
+                            api.sendMessage(chatId, msg.help(), null);
                         break;
                     }
                     if (securityGuard != null) {
@@ -291,7 +294,7 @@ public class TelegramUpdateHandler {
                 o -> api.sendMessage(chatId, msg.status(o, orderService.trackingUrl(o)),
                         o.getStatus() == OrderStatus.PENDING && !o.isExpired(clock.instant())
                                 ? notifier.clientKeyboard(o)
-                                : null),
+                                : notifier.trackKeyboard(o)),
                 () -> api.sendMessage(chatId, msg.noOrders(), null));
     }
 

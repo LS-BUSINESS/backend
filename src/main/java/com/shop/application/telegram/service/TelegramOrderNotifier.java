@@ -428,7 +428,7 @@ public class TelegramOrderNotifier implements OrderNotifier {
         }
     }
 
-    private Map<String, Object> trackKeyboard(Order order) {
+    public Map<String, Object> trackKeyboard(Order order) {
         if (!isPublicUrl(props.site()))
             return null;
         return Keyboard.of(Keyboard.row(Keyboard.url("🔗 តាមដាន / Track order", orderService.trackingUrl(order))));

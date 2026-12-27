@@ -40,7 +40,6 @@ public class TelegramMessages {
                 + "🛍 ទិញទំនិញនៅលើគេហទំព័ររបស់យើង ហើយបង់ប្រាក់តាមរយៈ KHQR នៅទីនេះ។\n"
                 + "Shop on our website, then pay with KHQR right here.\n\n"
                 + "🔗 " + esc(props.site()) + "\n\n"
-                + "/order — វិក្កយបត្រ និង QR បង់ប្រាក់ / invoice and payment QR\n"
                 + "/status — ស្ថានភាពការបញ្ជាទិញចុងក្រោយ / latest order status";
     }
 
@@ -241,8 +240,7 @@ public class TelegramMessages {
         return "🤖 សូមជ្រើសរើសទំនិញនៅលើគេហទំព័រ រួចស្កេន QR ដើម្បីភ្ជាប់ការបញ្ជាទិញមកទីនេះ។\n"
                 + "Choose your items on the website, then scan its QR code to bring the order here.\n\n🔗 "
                 + esc(props.site())
-                + "\n\n/order — វិក្កយបត្រ និង QR បង់ប្រាក់ / invoice and payment QR"
-                + "\n/status — ស្ថានភាពការបញ្ជាទិញ / order status";
+                + "\n\n/status — ស្ថានភាពការបញ្ជាទិញ / order status";
     }
 
     public String notAllowed() {

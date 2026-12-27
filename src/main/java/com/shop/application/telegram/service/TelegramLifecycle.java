@@ -88,10 +88,9 @@ public class TelegramLifecycle {
 
     private void registerCommands() {
         List<Map<String, String>> clientCommands = List.of(
-                Map.of("command", "start", "description", "ចាប់ផ្តើម / Start"),
-                Map.of("command", "order", "description", "វិក្កយបត្រ និង QR បង់ប្រាក់ / Invoice & payment QR"),
                 Map.of("command", "status", "description", "ស្ថានភាពការបញ្ជាទិញ / Order status"));
         api.setMyCommands(clientCommands, Map.of("type", "default"));
+        api.setMyCommands(clientCommands, Map.of("type", "all_private_chats"));
         List<Map<String, String>> ownerCommands = List.of(
                 Map.of("command", "pending", "description", "Orders awaiting confirmation"),
                 Map.of("command", "deliveries", "description", "Paid orders to deliver"),
