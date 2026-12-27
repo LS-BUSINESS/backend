@@ -59,7 +59,8 @@ public class AdminOrderService {
                 o.getPhone(), o.getNote(), o.getTelegramChatId(), o.getTelegramUsername(),
                 o.getItems().stream().map(ItemDto::of).toList(), o.itemCount(), o.getSubtotal(), o.getDiscount(),
                 o.getTotal(), o.hasProof(), o.getRejectCount(), o.getCreatedAt(),
-                o.getExpiresAt(), o.getPaidMarkedAt(), o.getConfirmedAt(), o.getConfirmedBy(), o.getCancelledAt(),
+                o.getExpiresAt(), o.getPaidMarkedAt(), o.getConfirmedAt(), o.getConfirmedBy(),
+                o.getAcceptedAt(), o.getAcceptedBy(), o.getCancelledAt(),
                 o.getCompletedAt(), orderService.trackingUrl(o), o.getPaidVia(), o.getBakongHash(), o.getPaidAmount(),
                 o.getPaidFromAccount());
     }

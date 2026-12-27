@@ -224,6 +224,12 @@ public class OrderPaymentService {
                     "Only paid orders can be accepted",
                     Map.of("status", order.getStatus().name()));
         }
+        if (order.getAcceptedAt() != null) {
+            throw new ApiException(HttpStatus.CONFLICT, "ALREADY_ACCEPTED",
+                    "Order was already accepted");
+        }
+        order.setAcceptedAt(clock.instant());
+        order.setAcceptedBy(truncate(actor, 150));
         notifier.accepted(order.getId(), actor);
         return order;
     }

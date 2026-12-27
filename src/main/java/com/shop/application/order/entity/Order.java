@@ -104,6 +104,12 @@ public class Order {
     @Column(name = "confirmed_by")
     private String confirmedBy;
 
+    @Column(name = "accepted_at")
+    private Instant acceptedAt;
+
+    @Column(name = "accepted_by")
+    private String acceptedBy;
+
     @Column(name = "reject_count", nullable = false)
     private int rejectCount;
 

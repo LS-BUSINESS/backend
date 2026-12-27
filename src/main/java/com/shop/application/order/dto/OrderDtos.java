@@ -122,6 +122,8 @@ public final class OrderDtos {
             Instant paidMarkedAt,
             Instant confirmedAt,
             String confirmedBy,
+            Instant acceptedAt,
+            String acceptedBy,
             Instant cancelledAt,
             Instant completedAt,
             String trackingUrl,

@@ -397,12 +397,14 @@ public class TelegramUpdateHandler {
                     }
                     Order order = orderRepository.findByOrderNumber(orderNumber)
                             .orElseThrow(() -> ApiException.notFound("Order"));
-                    if (order.getStatus() != OrderStatus.SUCCESS) {
-                        answer = "ℹ️ Order is " + msg.statusLabel(order.getStatus());
-                        alert = true;
-                        break;
+                    String actor = ownerName(from);
+                    paymentService.accept(order.getId(), actor);
+                    // messages sent by /deliveries are not stored as paidAlertRefs: update this one directly
+                    Long stored = order.paidAlertRefMap().get(chatId);
+                    if (stored == null || stored != messageId) {
+                        api.editMessageText(chatId, messageId, msg.paidAlertAccepted(order, actor),
+                                notifier.deliverKeyboard(order, true));
                     }
-                    notifier.accepted(order.getId(), ownerName(from), chatId, messageId);
                     answer = "✅ Accepted & notified client";
                 }
                 case "dlv" -> {
@@ -532,6 +534,7 @@ public class TelegramUpdateHandler {
             case "ORDER_EXPIRED" -> "⌛ ផុតកំណត់ / Order expired";
             case "PROOF_REQUIRED" -> "📸 សូមផ្ញើរូបភាពវិក្កយបត្រជាមុនសិន / Upload receipt photo first";
             case "NOT_FOUND" -> "❌ Order not found";
+            case "ALREADY_ACCEPTED" -> "ℹ️ Order was already accepted";
             case "INVALID_STATUS" -> "ℹ️ Order is already " + (status == null ? "updated"
                     : msg.statusLabel(OrderStatus.valueOf(status.toString())));
             default -> "⚠️ " + e.getMessage();
