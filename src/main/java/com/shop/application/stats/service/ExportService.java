@@ -135,7 +135,7 @@ public class ExportService {
 
         int lastCol = HEADER.length - 1;
         String shopTitle = (props.getShopName() == null || props.getShopName().isBlank()
-                ? "LS BEAUTY" : props.getShopName().trim().toUpperCase()) + " — ORDERS REPORT";
+                ? "LS BEAUTY" : props.getShopName().trim().toUpperCase()) + " ORDERS REPORT";
 
         // Row 0: Brand title banner
         Row titleRow = sheet.createRow(0);
@@ -336,7 +336,7 @@ public class ExportService {
         sheet.setDisplayGridlines(true);
 
         String shopTitle = (props.getShopName() == null || props.getShopName().isBlank()
-                ? "LS BEAUTY" : props.getShopName().trim().toUpperCase()) + " — SALES SUMMARY";
+                ? "LS BEAUTY" : props.getShopName().trim().toUpperCase()) + " SALES SUMMARY";
 
         Row title = sheet.createRow(0);
         title.setHeightInPoints(34);
@@ -501,28 +501,30 @@ public class ExportService {
     // ------------------------------------------------------------------ workbook styles
 
     private static final class ReportStyles {
-        private static final XSSFColor NAVY = rgb(30, 41, 59);         // #1E293B
-        private static final XSSFColor BRAND_ORANGE = rgb(234, 88, 12); // #EA580C
-        private static final XSSFColor WARM_TINT = rgb(255, 247, 237);  // #FFF7ED
-        private static final XSSFColor ZEBRA = rgb(248, 250, 252);      // #F8FAFC
-        private static final XSSFColor WHITE = rgb(255, 255, 255);
-        private static final XSSFColor BORDER = rgb(226, 232, 240);     // #E2E8F0
-        private static final XSSFColor TEXT_DARK = rgb(15, 23, 42);     // #0F172A
-        private static final XSSFColor TEXT_MUTED = rgb(71, 85, 105);   // #475569
+        // Aligned 1:1 with LS Beauty system theme (frontend/src/theme/shop.ts & StatusChip.tsx)
+        private static final XSSFColor INK = rgb(25, 26, 31);           // #191A1F (SHOP.ink)
+        private static final XSSFColor BRAND_ORANGE = rgb(255, 109, 51); // #FF6D33 (primary.main)
+        private static final XSSFColor BRAND_DARK = rgb(229, 86, 30);   // #E5561E (primary.dark)
+        private static final XSSFColor WARM_TINT = rgb(255, 243, 236);  // #FFF3EC (SHOP.tint)
+        private static final XSSFColor TINT_STRONG = rgb(255, 227, 212); // #FFE3D4 (SHOP.tintStrong)
+        private static final XSSFColor CANVAS = rgb(251, 248, 245);     // #FBF8F5 (SHOP.canvas)
+        private static final XSSFColor WHITE = rgb(255, 255, 255);      // #FFFFFF (SHOP.surface)
+        private static final XSSFColor LINE = rgb(239, 232, 226);       // #EFE8E2 (SHOP.line)
+        private static final XSSFColor MUTED = rgb(111, 106, 102);      // #6F6A66 (SHOP.muted)
 
-        private static final XSSFColor GREEN_BG = rgb(220, 252, 231);   // #DCFCE7
-        private static final XSSFColor GREEN_FG = rgb(22, 101, 52);     // #166534
-        private static final XSSFColor TEAL_BG = rgb(209, 250, 229);    // #D1FAE5
-        private static final XSSFColor TEAL_FG = rgb(6, 95, 70);        // #065F46
-        private static final XSSFColor AMBER_BG = rgb(254, 243, 199);   // #FEF3C7
-        private static final XSSFColor AMBER_FG = rgb(146, 64, 14);     // #92400E
-        private static final XSSFColor BLUE_BG = rgb(219, 234, 254);    // #DBEAFE
-        private static final XSSFColor BLUE_FG = rgb(30, 64, 175);      // #1E40AF
-        private static final XSSFColor RED_BG = rgb(254, 226, 226);     // #FEE2E2
-        private static final XSSFColor RED_FG = rgb(153, 27, 27);       // #991B1B
-        private static final XSSFColor SLATE_BG = rgb(241, 245, 249);   // #F1F5F9
-        private static final XSSFColor PURPLE_BG = rgb(237, 233, 254);  // #EDE9FE
-        private static final XSSFColor PURPLE_FG = rgb(91, 33, 182);    // #5B21B6
+        // Exact STATUS_COLORS from frontend/src/components/common/StatusChip.tsx
+        private static final XSSFColor PENDING_BG = rgb(255, 247, 237); // #FFF7ED
+        private static final XSSFColor PENDING_FG = rgb(194, 65, 12);   // #C2410C
+        private static final XSSFColor SUBMIT_BG = rgb(255, 251, 235);  // #FFFBEB
+        private static final XSSFColor SUBMIT_FG = rgb(180, 83, 9);     // #B45309
+        private static final XSSFColor SUCCESS_BG = rgb(240, 253, 244); // #F0FDF4
+        private static final XSSFColor SUCCESS_FG = rgb(21, 128, 61);   // #15803D
+        private static final XSSFColor COMPLETE_BG = rgb(239, 246, 255); // #EFF6FF
+        private static final XSSFColor COMPLETE_FG = rgb(29, 78, 216);  // #1D4ED8
+        private static final XSSFColor ABANDON_BG = rgb(249, 250, 251); // #F9FAFB
+        private static final XSSFColor ABANDON_FG = rgb(75, 85, 99);    // #4B5563
+        private static final XSSFColor CANCEL_BG = rgb(254, 242, 242);  // #FEF2F2
+        private static final XSSFColor CANCEL_FG = rgb(185, 28, 28);    // #B91C1C
 
         final XSSFCellStyle banner;
         final XSSFCellStyle metaBar;
@@ -566,20 +568,22 @@ public class ExportService {
             short intFmt = wb.createDataFormat().getFormat("#,##0");
 
             XSSFFont fBanner = font(wb, 15, true, WHITE);
-            XSSFFont fMeta = font(wb, 10, false, TEXT_MUTED);
-            XSSFFont fSection = font(wb, 12, true, NAVY);
+            XSSFFont fMeta = font(wb, 10, false, MUTED);
+            XSSFFont fSection = font(wb, 12, true, INK);
             XSSFFont fHeader = font(wb, 10, true, WHITE);
-            XSSFFont fNormal = font(wb, 10, false, TEXT_DARK);
-            XSSFFont fBold = font(wb, 10, true, TEXT_DARK);
-            XSSFFont fGreenBold = font(wb, 10, true, GREEN_FG);
+            XSSFFont fNormal = font(wb, 10, false, INK);
+            XSSFFont fBold = font(wb, 10, true, INK);
+            XSSFFont fGreenBold = font(wb, 10, true, SUCCESS_FG);
 
-            banner = base(wb, fBanner, NAVY, HorizontalAlignment.LEFT, false);
+            banner = base(wb, fBanner, INK, HorizontalAlignment.LEFT, false);
             banner.setIndention((short) 1);
+            banner.setBorderBottom(BorderStyle.MEDIUM);
+            banner.setBottomBorderColor(BRAND_ORANGE);
 
-            metaBar = base(wb, fMeta, WARM_TINT, HorizontalAlignment.LEFT, false);
+            metaBar = base(wb, fMeta, CANVAS, HorizontalAlignment.LEFT, false);
             metaBar.setIndention((short) 1);
             metaBar.setBorderBottom(BorderStyle.THIN);
-            metaBar.setBottomBorderColor(BORDER);
+            metaBar.setBottomBorderColor(LINE);
 
             sectionTitle = base(wb, fSection, WHITE, HorizontalAlignment.LEFT, false);
 
@@ -588,56 +592,56 @@ public class ExportService {
             headerRight = headerStyle(wb, fHeader, HorizontalAlignment.RIGHT);
 
             orderNo = dataCell(wb, fBold, WHITE, HorizontalAlignment.LEFT, false);
-            orderNoAlt = dataCell(wb, fBold, ZEBRA, HorizontalAlignment.LEFT, false);
+            orderNoAlt = dataCell(wb, fBold, CANVAS, HorizontalAlignment.LEFT, false);
 
             text = dataCell(wb, fNormal, WHITE, HorizontalAlignment.LEFT, false);
-            textAlt = dataCell(wb, fNormal, ZEBRA, HorizontalAlignment.LEFT, false);
+            textAlt = dataCell(wb, fNormal, CANVAS, HorizontalAlignment.LEFT, false);
 
             textCenter = dataCell(wb, fNormal, WHITE, HorizontalAlignment.CENTER, false);
-            textCenterAlt = dataCell(wb, fNormal, ZEBRA, HorizontalAlignment.CENTER, false);
+            textCenterAlt = dataCell(wb, fNormal, CANVAS, HorizontalAlignment.CENTER, false);
 
             textWrap = dataCell(wb, fNormal, WHITE, HorizontalAlignment.LEFT, true);
-            textWrapAlt = dataCell(wb, fNormal, ZEBRA, HorizontalAlignment.LEFT, true);
+            textWrapAlt = dataCell(wb, fNormal, CANVAS, HorizontalAlignment.LEFT, true);
 
             intNormal = dataCell(wb, fNormal, WHITE, HorizontalAlignment.RIGHT, false);
             intNormal.setDataFormat(intFmt);
-            intAlt = dataCell(wb, fNormal, ZEBRA, HorizontalAlignment.RIGHT, false);
+            intAlt = dataCell(wb, fNormal, CANVAS, HorizontalAlignment.RIGHT, false);
             intAlt.setDataFormat(intFmt);
 
             money = dataCell(wb, fNormal, WHITE, HorizontalAlignment.RIGHT, false);
             money.setDataFormat(moneyFmt);
-            moneyAlt = dataCell(wb, fNormal, ZEBRA, HorizontalAlignment.RIGHT, false);
+            moneyAlt = dataCell(wb, fNormal, CANVAS, HorizontalAlignment.RIGHT, false);
             moneyAlt.setDataFormat(moneyFmt);
 
             moneyBold = dataCell(wb, fBold, WHITE, HorizontalAlignment.RIGHT, false);
             moneyBold.setDataFormat(moneyFmt);
-            moneyBoldAlt = dataCell(wb, fBold, ZEBRA, HorizontalAlignment.RIGHT, false);
+            moneyBoldAlt = dataCell(wb, fBold, CANVAS, HorizontalAlignment.RIGHT, false);
             moneyBoldAlt.setDataFormat(moneyFmt);
 
-            modeWholesale = badge(wb, PURPLE_BG, PURPLE_FG, true);
-            modeRetail = badge(wb, SLATE_BG, TEXT_MUTED, false);
+            modeWholesale = badge(wb, WARM_TINT, BRAND_DARK, true);
+            modeRetail = badge(wb, CANVAS, MUTED, false);
 
             statuses = Map.of(
-                    "COMPLETED", badge(wb, GREEN_BG, GREEN_FG, true),
-                    "SUCCESS", badge(wb, TEAL_BG, TEAL_FG, true),
-                    "PAYMENT_SUBMITTED", badge(wb, AMBER_BG, AMBER_FG, true),
-                    "PENDING", badge(wb, BLUE_BG, BLUE_FG, true),
-                    "CANCELLED", badge(wb, RED_BG, RED_FG, true),
-                    "ABANDONED", badge(wb, SLATE_BG, TEXT_MUTED, true)
+                    "PENDING", badge(wb, PENDING_BG, PENDING_FG, true),
+                    "PAYMENT_SUBMITTED", badge(wb, SUBMIT_BG, SUBMIT_FG, true),
+                    "SUCCESS", badge(wb, SUCCESS_BG, SUCCESS_FG, true),
+                    "COMPLETED", badge(wb, COMPLETE_BG, COMPLETE_FG, true),
+                    "ABANDONED", badge(wb, ABANDON_BG, ABANDON_FG, true),
+                    "CANCELLED", badge(wb, CANCEL_BG, CANCEL_FG, true)
             );
 
-            totalLabel = totalCell(wb, fBold, WARM_TINT, HorizontalAlignment.LEFT, BorderStyle.MEDIUM, NAVY);
-            totalRight = totalCell(wb, fBold, WARM_TINT, HorizontalAlignment.RIGHT, BorderStyle.MEDIUM, NAVY);
-            totalInt = totalCell(wb, fBold, WARM_TINT, HorizontalAlignment.RIGHT, BorderStyle.MEDIUM, NAVY);
+            totalLabel = totalCell(wb, fBold, WARM_TINT, HorizontalAlignment.LEFT, BorderStyle.MEDIUM, BRAND_ORANGE);
+            totalRight = totalCell(wb, fBold, WARM_TINT, HorizontalAlignment.RIGHT, BorderStyle.MEDIUM, BRAND_ORANGE);
+            totalInt = totalCell(wb, fBold, WARM_TINT, HorizontalAlignment.RIGHT, BorderStyle.MEDIUM, BRAND_ORANGE);
             totalInt.setDataFormat(intFmt);
-            totalMoney = totalCell(wb, fBold, WARM_TINT, HorizontalAlignment.RIGHT, BorderStyle.MEDIUM, NAVY);
+            totalMoney = totalCell(wb, fBold, WARM_TINT, HorizontalAlignment.RIGHT, BorderStyle.MEDIUM, BRAND_ORANGE);
             totalMoney.setDataFormat(moneyFmt);
 
-            paidTotalLabel = totalCell(wb, fGreenBold, GREEN_BG, HorizontalAlignment.LEFT, BorderStyle.THIN, GREEN_FG);
-            paidTotalRight = totalCell(wb, fGreenBold, GREEN_BG, HorizontalAlignment.RIGHT, BorderStyle.THIN, GREEN_FG);
-            paidTotalInt = totalCell(wb, fGreenBold, GREEN_BG, HorizontalAlignment.RIGHT, BorderStyle.THIN, GREEN_FG);
+            paidTotalLabel = totalCell(wb, fGreenBold, SUCCESS_BG, HorizontalAlignment.LEFT, BorderStyle.THIN, SUCCESS_FG);
+            paidTotalRight = totalCell(wb, fGreenBold, SUCCESS_BG, HorizontalAlignment.RIGHT, BorderStyle.THIN, SUCCESS_FG);
+            paidTotalInt = totalCell(wb, fGreenBold, SUCCESS_BG, HorizontalAlignment.RIGHT, BorderStyle.THIN, SUCCESS_FG);
             paidTotalInt.setDataFormat(intFmt);
-            paidTotalMoney = totalCell(wb, fGreenBold, GREEN_BG, HorizontalAlignment.RIGHT, BorderStyle.THIN, GREEN_FG);
+            paidTotalMoney = totalCell(wb, fGreenBold, SUCCESS_BG, HorizontalAlignment.RIGHT, BorderStyle.THIN, SUCCESS_FG);
             paidTotalMoney.setDataFormat(moneyFmt);
         }
 
@@ -646,9 +650,9 @@ public class ExportService {
         }
 
         private static XSSFCellStyle headerStyle(XSSFWorkbook wb, XSSFFont f, HorizontalAlignment align) {
-            XSSFCellStyle s = base(wb, f, NAVY, align, true);
+            XSSFCellStyle s = base(wb, f, BRAND_DARK, align, true);
             s.setBorderBottom(BorderStyle.MEDIUM);
-            s.setBottomBorderColor(BRAND_ORANGE);
+            s.setBottomBorderColor(INK);
             return s;
         }
 
@@ -690,13 +694,13 @@ public class ExportService {
 
         private static void applyThinBorders(XSSFCellStyle s) {
             s.setBorderTop(BorderStyle.THIN);
-            s.setTopBorderColor(BORDER);
+            s.setTopBorderColor(LINE);
             s.setBorderBottom(BorderStyle.THIN);
-            s.setBottomBorderColor(BORDER);
+            s.setBottomBorderColor(LINE);
             s.setBorderLeft(BorderStyle.THIN);
-            s.setLeftBorderColor(BORDER);
+            s.setLeftBorderColor(LINE);
             s.setBorderRight(BorderStyle.THIN);
-            s.setRightBorderColor(BORDER);
+            s.setRightBorderColor(LINE);
         }
 
         private static XSSFFont font(XSSFWorkbook wb, int size, boolean bold, XSSFColor color) {
