@@ -26,6 +26,8 @@ public class AppProperties {
     private String uiTemplateStartsAt;
     /** Optional end date/time (YYYY-MM-DD or YYYY-MM-DDTHH:mm) in Asia/Phnom_Penh for the active template. */
     private String uiTemplateEndsAt;
+    /** Opening animation of the storefront: "none" or an id from the frontend's intro registry. */
+    private String uiIntro = "floral";
     /** Whether left & right storefront side poster banners are active (default: true). */
     private boolean sideBannersEnabled = true;
     /** Object key (in MinIO) of the custom left side poster; null uses built-in template. */

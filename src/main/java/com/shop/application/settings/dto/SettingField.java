@@ -66,6 +66,8 @@ public enum SettingField {
             AppProperties::getUiTemplateStartsAt, AppProperties::setUiTemplateStartsAt),
     UI_TEMPLATE_ENDS_AT("ui.templateEndsAt", Section.APPEARANCE, Type.LOCAL_DATETIME,
             AppProperties::getUiTemplateEndsAt, AppProperties::setUiTemplateEndsAt),
+    UI_INTRO("ui.intro", Section.APPEARANCE, Type.UI_INTRO,
+            AppProperties::getUiIntro, AppProperties::setUiIntro),
     UI_SIDE_BANNERS_ENABLED("ui.sideBannersEnabled", Section.APPEARANCE, Type.BOOLEAN,
             p -> String.valueOf(p.isSideBannersEnabled()),
             (p, v) -> p.setSideBannersEnabled(Boolean.parseBoolean(v))),
@@ -96,7 +98,7 @@ public enum SettingField {
     }
 
     public enum Type {
-        TEXT, URL, LINK, USERNAME, CHAT_ID, CHAT_IDS, BAKONG_ACCOUNT, BOOLEAN, INTERVAL, BOT_TOKEN, API_TOKEN, OBJECT_KEY, UI_TEMPLATE, LOCAL_DATETIME, JSON_ARRAY;
+        TEXT, URL, LINK, USERNAME, CHAT_ID, CHAT_IDS, BAKONG_ACCOUNT, BOOLEAN, INTERVAL, BOT_TOKEN, API_TOKEN, OBJECT_KEY, UI_TEMPLATE, UI_INTRO, LOCAL_DATETIME, JSON_ARRAY;
 
         public boolean secret() {
             return this == BOT_TOKEN || this == API_TOKEN;
@@ -211,6 +213,12 @@ public enum SettingField {
                 v = v.isEmpty() || v.equalsIgnoreCase("default") ? "none" : v.toLowerCase();
                 if (!v.matches("none|christmas|new-year-2027|khmer-new-year")) {
                     throw invalid("must be one of: none (default), khmer-new-year, christmas, new-year-2027");
+                }
+            }
+            case UI_INTRO -> {
+                v = v.isEmpty() ? "floral" : v.toLowerCase();
+                if (!v.matches("none|floral|line|cream|serum|compact|lipstick|silk|lotus|angkor|mosaic")) {
+                    throw invalid("is not a known intro");
                 }
             }
             case LOCAL_DATETIME -> {

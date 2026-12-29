@@ -42,7 +42,7 @@ public class ShopInfoController {
 
     public record ShopInfo(String shopName, String siteUrl, String currency, String phone, String address,
                            String facebook, String instagram, String telegram, String tiktok, String botUsername,
-                           String paymentLink, String logoUrl, String uiTemplate,
+                           String paymentLink, String logoUrl, String uiTemplate, String uiIntro,
                            boolean sideBannersEnabled, String sideBannerLeftUrl, String sideBannerRightUrl,
                            String sideBannerRight2Url,
                            String sideBannerLeftLink, String sideBannerRightLink, String sideBannerRight2Link,
@@ -84,7 +84,7 @@ public class ShopInfoController {
         String template = resolveActiveTemplate();
         return new ShopInfo(props.getShopName(), props.site(), "USD", c.getPhone(), c.getAddress(),
                 c.getFacebook(), c.getInstagram(), c.getTelegram(), c.getTiktok(), props.getTelegram().username(),
-                props.getKhqr().getPaymentLink(), logoUrl, template,
+                props.getKhqr().getPaymentLink(), logoUrl, template, props.getUiIntro(),
                 props.isSideBannersEnabled(), leftUrl, rightUrl, right2Url,
                 props.getSideBannerLeftLink(), props.getSideBannerRightLink(), props.getSideBannerRight2Link(),
                 leftItems, rightItems,
